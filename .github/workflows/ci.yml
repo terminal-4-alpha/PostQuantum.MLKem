@@ -20,8 +20,33 @@ jobs:
         # macos (ARM64): real scalar path end to end.
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Newline-separated, case-insensitive terms (e.g. personal names) that must never appear in the repository.
+      # Kept in a repository secret so the terms themselves never live in the code. Unset = guard skipped.
+      FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # full history, so the guard can check every commit
+
+      - name: Guard — forbidden terms in files and commit metadata
+        if: runner.os == 'Linux' && env.FORBIDDEN_TERMS != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          terms="$RUNNER_TEMP/forbidden-terms.txt"
+          printf '%s\n' "$FORBIDDEN_TERMS" | sed '/^[[:space:]]*$/d' > "$terms"
+          status=0
+          # Tracked files (names only: the matched text is never printed).
+          if hits=$(git grep -I -i -l -F -f "$terms" -- .); then
+            echo "::error::Forbidden term found in tracked files:"; echo "$hits"; status=1
+          fi
+          # Every reachable commit: author, committer and message.
+          if git log --all --format='%an%n%ae%n%cn%n%ce%n%B' | grep -q -i -F -f "$terms"; then
+            echo "::error::Forbidden term found in commit metadata (author, committer or message)."; status=1
+          fi
+          rm -f "$terms"
+          exit $status
 
       - uses: actions/setup-dotnet@v4
         with:
