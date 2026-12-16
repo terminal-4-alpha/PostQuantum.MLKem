@@ -4,6 +4,9 @@ Managed, allocation-free **ML-KEM (FIPS 203)** for .NET 10 and .NET 11: post-qua
 ML-KEM-512 / 768 / 1024. Runs everywhere .NET runs (no OS crypto provider needed), AVX2-accelerated on x64,
 trim- and Native-AOT-compatible.
 
+Source, issues and docs: <https://github.com/terminal-4-alpha/PostQuantum.MLKem> — including the
+[FIPS 203 conformance checklist](https://github.com/terminal-4-alpha/PostQuantum.MLKem/blob/main/docs/FIPS203-CONFORMANCE.md).
+
 > **Production note:** this is not a CMVP-validated module. When `System.Security.Cryptography.MLKem.IsSupported`
 > is true (OpenSSL ≥ 3.5, Windows with PQC), prefer the built-in type. Use this package for portability
 > (macOS, older OpenSSL), testing and interoperability.
@@ -36,9 +39,9 @@ byte[] aesKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, recipientSecret, 32, sa
 | Need | Use |
 |---|---|
 | Repeated operations with the same key (servers, sessions) | `MLKemDecapsulationKey`, `MLKemEncapsulationKey` — validate and expand once, thread-safe |
-| One-off operations on raw bytes | `MLKemReference.GenerateKeyPair / Encapsulate / Decapsulate` (span-based, allocation-free) |
+| One-off operations on raw bytes | `MLKemOneShot.GenerateKeyPair / Encapsulate / Decapsulate` (span-based, allocation-free) |
 | Persist a private key | `TryExportPrivateSeed` (64 B) → `ImportPrivateSeed`, or `ExportDecapsulationKey` → `ImportDecapsulationKey` |
-| Vet a key pair received from elsewhere | `MLKemReference.IsConsistentKeyPair` (FIPS 203 §7.1) |
+| Vet a key pair received from elsewhere | `MLKemOneShot.IsConsistentKeyPair` (FIPS 203 §7.1) |
 
 ## Sizes (bytes)
 

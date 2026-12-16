@@ -36,7 +36,7 @@ public sealed class CrossImplementationTests
         byte[] ek = new byte[p.EncapsulationKeySize];
         byte[] dk = new byte[p.DecapsulationKeySize];
 
-        MLKemReference.KeyGenInternal(p, Hex(v.d), Hex(v.z), ek, dk);
+        MLKemOneShot.KeyGenInternal(p, Hex(v.d), Hex(v.z), ek, dk);
 
         Assert.Equal(v.ek, Convert.ToHexStringLower(ek));
         Assert.Equal(v.dk, Convert.ToHexStringLower(dk));
@@ -50,7 +50,7 @@ public sealed class CrossImplementationTests
         byte[] c = new byte[p.CiphertextSize];
         byte[] k = new byte[32];
 
-        MLKemReference.EncapsInternal(p, Hex(v.ek), Hex(v.m), k, c);
+        MLKemOneShot.EncapsInternal(p, Hex(v.ek), Hex(v.m), k, c);
 
         Assert.Equal(v.c, Convert.ToHexStringLower(c));
         Assert.Equal(v.k, Convert.ToHexStringLower(k));
@@ -63,10 +63,10 @@ public sealed class CrossImplementationTests
         var (p, v) = Load(set, index);
         byte[] k = new byte[32];
 
-        MLKemReference.Decapsulate(p, Hex(v.dk), Hex(v.c), k);
+        MLKemOneShot.Decapsulate(p, Hex(v.dk), Hex(v.c), k);
         Assert.Equal(v.k, Convert.ToHexStringLower(k));
 
-        MLKemReference.Decapsulate(p, Hex(v.dk), Hex(v.cBad), k);
+        MLKemOneShot.Decapsulate(p, Hex(v.dk), Hex(v.cBad), k);
         Assert.Equal(v.kBad, Convert.ToHexStringLower(k)); // K̄ = J(z ‖ c) must match bit-for-bit
         Assert.NotEqual(v.k, v.kBad);
     }

@@ -18,8 +18,8 @@ public sealed class LibraryContractTests
             "PostQuantum.MLKem.MLKemDecapsulationKey",
             "PostQuantum.MLKem.MLKemEncapsulationKey",
             "PostQuantum.MLKem.MLKemKeyPair",
+            "PostQuantum.MLKem.MLKemOneShot",
             "PostQuantum.MLKem.MLKemParameters",
-            "PostQuantum.MLKem.MLKemReference",
         ];
 
         Assert.Equal(expected, Library.GetExportedTypes().Select(t => t.FullName!).Order());

@@ -1,5 +1,7 @@
 # PostQuantum.MLKem — ML-KEM (FIPS 203) for .NET
 
+[![ci](https://github.com/terminal-4-alpha/PostQuantum.MLKem/actions/workflows/ci.yml/badge.svg)](https://github.com/terminal-4-alpha/PostQuantum.MLKem/actions/workflows/ci.yml)
+
 Managed, allocation-free implementation of **ML-KEM-512 / 768 / 1024** (FIPS 203) packaged as a NuGet library
 for **.NET 10 (LTS) and .NET 11**. Portable (no OS crypto provider required), AVX2-accelerated on x64,
 trim- and Native-AOT-compatible, zero dependencies.
@@ -89,7 +91,7 @@ Directory.Packages.props        all third-party package versions (central packag
 ## 4. Design notes
 
 - **Two API levels.** Key objects validate and expand a key once and are thread-safe; the stateless
-  `MLKemReference` span API re-validates on every call. Both are allocation-free per operation.
+  `MLKemOneShot` span API re-validates on every call. Both are allocation-free per operation.
 - **FIPS 203 internals stay internal.** K-PKE and the `_internal` algorithms are not public (§3.3); a test enforces it.
 - **Secrets never sit in GC-movable memory**: stack buffers for intermediates, pinned arrays for keys, wiped on `Dispose` and by finalizers.
 - **No secret-dependent branches or divisions** (x64 JIT output inspected), no floating point (enforced by a test).

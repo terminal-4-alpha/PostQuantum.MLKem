@@ -5,8 +5,9 @@ using PostQuantum.MLKem.Internal;
 namespace PostQuantum.MLKem;
 
 /// <summary>
-/// Stateless, span-based ML-KEM (FIPS 203) API: key generation, encapsulation and decapsulation with the input
-/// checks of Section 7. Allocation-free except for the returned key pair.
+/// One-shot (stateless) ML-KEM (FIPS 203) operations on encoded keys: key generation, encapsulation and
+/// decapsulation with the input checks of Section 7, plus the §7.1 key-pair check. Allocation-free except for the
+/// returned key pair.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,12 +16,12 @@ namespace PostQuantum.MLKem;
 /// do that once.
 /// </para>
 /// <para>
-/// <b>Scope.</b> Reference implementation for learning, interoperability testing and platforms where
+/// <b>Scope.</b> A managed implementation for portability, interoperability testing and platforms where
 /// <see cref="System.Security.Cryptography.MLKem"/> is unavailable. Not a CMVP-validated module; the JIT gives no
 /// formal constant-time guarantee.
 /// </para>
 /// </remarks>
-public static class MLKemReference
+public static class MLKemOneShot
 {
     private const int SeedSize = 32;
 

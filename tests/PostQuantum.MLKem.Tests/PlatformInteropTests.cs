@@ -19,43 +19,43 @@ public sealed class PlatformInteropTests
         (MLKemParameters ours, MLKemAlgorithm theirs) = Resolve(name);
 
         byte[] seed = RandomNumberGenerator.GetBytes(64); // d ‖ z
-        using MLKemKeyPair reference = MLKemReference.GenerateKeyPairFromSeed(ours, seed.AsSpan(0, 32), seed.AsSpan(32));
+        using MLKemKeyPair library = MLKemOneShot.GenerateKeyPairFromSeed(ours, seed.AsSpan(0, 32), seed.AsSpan(32));
         using Bcl.MLKem platform = Bcl.MLKem.ImportPrivateSeed(theirs, seed);
 
-        Assert.Equal(platform.ExportEncapsulationKey(), reference.EncapsulationKey.ToArray());
-        Assert.Equal(platform.ExportDecapsulationKey(), reference.DecapsulationKey.ToArray());
+        Assert.Equal(platform.ExportEncapsulationKey(), library.EncapsulationKey.ToArray());
+        Assert.Equal(platform.ExportDecapsulationKey(), library.DecapsulationKey.ToArray());
     }
 
     [Theory]
     [MemberData(nameof(ParameterSets))]
-    public void PlatformEncapsulates_ReferenceDecapsulates(string name)
+    public void PlatformEncapsulates_LibraryDecapsulates(string name)
     {
         Assert.SkipUnless(Bcl.MLKem.IsSupported, "System.Security.Cryptography.MLKem is not supported on this platform.");
         (MLKemParameters ours, MLKemAlgorithm theirs) = Resolve(name);
 
-        using MLKemKeyPair reference = MLKemReference.GenerateKeyPair(ours);
-        using Bcl.MLKem recipientPublic = Bcl.MLKem.ImportEncapsulationKey(theirs, reference.EncapsulationKey.Span);
+        using MLKemKeyPair library = MLKemOneShot.GenerateKeyPair(ours);
+        using Bcl.MLKem recipientPublic = Bcl.MLKem.ImportEncapsulationKey(theirs, library.EncapsulationKey.Span);
         recipientPublic.Encapsulate(out byte[] ciphertext, out byte[] platformSecret);
 
-        byte[] referenceSecret = new byte[32];
-        MLKemReference.Decapsulate(ours, reference.DecapsulationKey, ciphertext, referenceSecret);
+        byte[] librarySecret = new byte[32];
+        MLKemOneShot.Decapsulate(ours, library.DecapsulationKey, ciphertext, librarySecret);
 
-        Assert.Equal(platformSecret, referenceSecret);
+        Assert.Equal(platformSecret, librarySecret);
     }
 
     [Theory]
     [MemberData(nameof(ParameterSets))]
-    public void ReferenceEncapsulates_PlatformDecapsulates(string name)
+    public void LibraryEncapsulates_PlatformDecapsulates(string name)
     {
         Assert.SkipUnless(Bcl.MLKem.IsSupported, "System.Security.Cryptography.MLKem is not supported on this platform.");
         (MLKemParameters ours, MLKemAlgorithm theirs) = Resolve(name);
 
         using Bcl.MLKem platform = Bcl.MLKem.GenerateKey(theirs);
         byte[] ciphertext = new byte[ours.CiphertextSize];
-        byte[] referenceSecret = new byte[32];
-        MLKemReference.Encapsulate(ours, platform.ExportEncapsulationKey(), ciphertext, referenceSecret);
+        byte[] librarySecret = new byte[32];
+        MLKemOneShot.Encapsulate(ours, platform.ExportEncapsulationKey(), ciphertext, librarySecret);
 
-        Assert.Equal(platform.Decapsulate(ciphertext), referenceSecret);
+        Assert.Equal(platform.Decapsulate(ciphertext), librarySecret);
     }
 
     private static (MLKemParameters, MLKemAlgorithm) Resolve(string name) => name switch

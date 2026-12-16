@@ -29,9 +29,9 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 | Alg. 16 — ML-KEM.KeyGen_internal | `MLKemCore.KeyGen` | `KeyGenInternal_ProducesIdenticalKeys`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate` | ✅ |
 | Alg. 17 — ML-KEM.Encaps_internal | `MLKemCore.Encaps` | `EncapsInternal_ProducesIdenticalCiphertextAndKey` | ✅ |
 | Alg. 18 — ML-KEM.Decaps_internal (implicit rejection) | `MLKemCore.Decaps`, `ConstantTimeSelect` | `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext`, `KeyObjects_*_MatchVectors` | ✅ |
-| Alg. 19 — ML-KEM.KeyGen | `MLKemDecapsulationKey.Generate`, `MLKemReference.GenerateKeyPair` | `RoundTrip_*`, package smoke test | ✅ |
-| Alg. 20 — ML-KEM.Encaps | `MLKemEncapsulationKey.Encapsulate`, `MLKemReference.Encapsulate` | `RoundTrip_*`, `KeyObjects_InteroperateWithStaticApi` | ✅ |
-| Alg. 21 — ML-KEM.Decaps | `MLKemDecapsulationKey.Decapsulate`, `MLKemReference.Decapsulate` | `RoundTrip_*`, KATs | ✅ |
+| Alg. 19 — ML-KEM.KeyGen | `MLKemDecapsulationKey.Generate`, `MLKemOneShot.GenerateKeyPair` | `RoundTrip_*`, package smoke test | ✅ |
+| Alg. 20 — ML-KEM.Encaps | `MLKemEncapsulationKey.Encapsulate`, `MLKemOneShot.Encapsulate` | `RoundTrip_*`, `KeyObjects_InteroperateWithStaticApi` | ✅ |
+| Alg. 21 — ML-KEM.Decaps | `MLKemDecapsulationKey.Decapsulate`, `MLKemOneShot.Decapsulate` | `RoundTrip_*`, KATs | ✅ |
 
 ## Parameters (§8)
 
@@ -59,7 +59,7 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 
 | Requirement | Implementation | Verified by | Status |
 |---|---|---|---|
-| §7.1 key-pair check (ek check, dk check, pair-wise consistency) | `MLKemReference.IsConsistentKeyPair` | `KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches`, smoke test | ✅ (the optional seed-consistency check 1 is not exposed) |
+| §7.1 key-pair check (ek check, dk check, pair-wise consistency) | `MLKemOneShot.IsConsistentKeyPair` | `KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches`, smoke test | ✅ (the optional seed-consistency check 1 is not exposed) |
 | §7.2 ek type check + modulus check | `MLKemCore.TryDecodeEncapsulationKey`; on import and on every stateless `Encapsulate` | `Encapsulate_RejectsKeyWithCoefficientOutOfRange`, `Encapsulate_RejectsWrongLengthKey`, `EncapsulationKeyImport_RejectsOutOfRangeCoefficient` | ✅ |
 | §7.3 dk type check + hash check | `MLKemCore.HasValidHash`; on import and on every stateless `Decapsulate` | `Decapsulate_RejectsDecapsulationKeyWithBadHash`, `ImportDecapsulationKey_RejectsBadHash` | ✅ (deliberately stricter: the embedded ek must also pass §7.2) |
 | §7.3 ciphertext type check on **every** execution | Length check in both Decapsulate paths | `Ciphertext_WrongLength_IsRejected_EveryCall`, `Decapsulate_RejectsWrongLengthCiphertext` | ✅ |

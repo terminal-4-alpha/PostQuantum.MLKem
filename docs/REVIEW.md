@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | S1 | **Medium** | Secret intermediates (s, e, y, ŝ, w, m′, K′‖r′, J input z‖c, c′, Keccak state) lived in **GC-movable heap arrays**. They were wiped in `finally`, but a compacting GC can copy an array before the wipe and leave an unwiped copy. That breaks the intent of §3.3 ("intermediate data … shall be destroyed"). | All intermediates moved to **stack memory** (`stackalloc`, and a `ref struct` sponge with an `[InlineArray]` state), which the GC never relocates. Long-lived secrets (ŝ, z, seed, encoded dk) go to **pinned-object-heap** arrays. | Benchmarks: **0 B allocated** per encaps/decaps. Code: `KPke`, `MLKemCore`, `Keccak.cs`. |
 | S2 | **Medium** | `MLKemKeyPair` had **no finalizer**: a forgotten `Dispose()` left dk in memory indefinitely. | Finalizer as a safety net; wipe is idempotent and thread-safe (`Interlocked.Exchange`). Same pattern on the new `MLKemDecapsulationKey`. | Test `Finalizer_WipesUndisposedKeyPair` reads the internal buffer after GC + finalization and asserts all zeros. |
-| S3 | Low | The §7.1 **key-pair check** wasn't available, so there was no way to vet third-party keys or self-test after generation (FIPS 140-3 modules generally need a pair-wise consistency test). | `MLKemReference.IsConsistentKeyPair` runs checks 2–4: ek check, dk check, and encaps→decaps comparison. | `KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches` |
+| S3 | Low | The §7.1 **key-pair check** wasn't available, so there was no way to vet third-party keys or self-test after generation (FIPS 140-3 modules generally need a pair-wise consistency test). | `MLKemOneShot.IsConsistentKeyPair` runs checks 2–4: ek check, dk check, and encaps→decaps comparison. | `KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches` |
 | S4 | Low | Output buffers could **alias inputs** (e.g. shared secret overlapping the ciphertext), producing silent garbage. | `Overlaps` guards throw `ArgumentException`, matching the BCL `MLKem` behaviour. | `OverlappingBuffers_AreRejected` |
 | S5 | Low | A dk whose embedded ek has a coefficient ≥ q passes §7.3, but its public key would then fail §7.2 for any encapsulator. | `ImportDecapsulationKey` also runs §7.2 on the embedded ek. This is **deliberately stricter than the spec** and documented: honestly generated keys always pass. | `ImportDecapsulationKey` |
 
@@ -104,8 +104,8 @@ In practice: ~25,000 ML-KEM-768 decapsulations per second per core with a cached
 - **New:**
   - `MLKemEncapsulationKey`: immutable, thread-safe, validated once.
   - `MLKemDecapsulationKey`: `IDisposable`, pinned secrets, finalizer, seed export.
-  - `MLKemReference.IsConsistentKeyPair`.
-- **Unchanged signatures:** the static `MLKemReference` API (now allocation-free) and `MLKemKeyPair` (now pinned + finalizer).
+  - `MLKemOneShot.IsConsistentKeyPair`.
+- **Unchanged signatures:** the static `MLKemOneShot` API (now allocation-free) and `MLKemKeyPair` (now pinned + finalizer).
 - **New exceptions:** `ArgumentException` for overlapping buffers.
 
 ## 6. Recommended next steps (ordered by value, not by fun)

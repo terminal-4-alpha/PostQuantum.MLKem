@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - ML-KEM-512, ML-KEM-768 and ML-KEM-1024 (FIPS 203): key generation, encapsulation, decapsulation.
 - `MLKemDecapsulationKey` / `MLKemEncapsulationKey`: validated-once, pre-expanded key objects (thread-safe, allocation-free operations).
-- `MLKemReference`: stateless span-based API, FIPS 203 §7 input checks, §7.1 key-pair check.
+- `MLKemOneShot`: stateless span-based API, FIPS 203 §7 input checks, §7.1 key-pair check.
 - AVX2/SSE2-accelerated NTT on x64 with a bit-identical scalar fallback (ARM64, older CPUs).
 - Targets `net10.0` and `net11.0`; trim- and Native-AOT-compatible; no dependencies.
 - One-command build/verify/pack scripts (`build.sh`, `build.ps1`), consumer smoke test against the packed `.nupkg`, CI workflow.

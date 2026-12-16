@@ -89,7 +89,7 @@ foreach (Kat kat in Kat.All)
     Check($"{kat.Name}: stateless API decapsulates identically", () =>
     {
         byte[] secret = new byte[32];
-        MLKemReference.Decapsulate(kat.Parameters, dk, ciphertext, secret);
+        MLKemOneShot.Decapsulate(kat.Parameters, dk, ciphertext, secret);
         return Convert.ToHexStringLower(secret) == kat.SharedSecret;
     });
     Check($"{kat.Name}: seed export round-trips", () =>
@@ -104,24 +104,24 @@ foreach (MLKemParameters p in new[] { MLKemParameters.MLKem512, MLKemParameters.
 {
     Check($"{p}: stateless round trip", () =>
     {
-        using MLKemKeyPair pair = MLKemReference.GenerateKeyPair(p);
+        using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
         byte[] ct = new byte[p.CiphertextSize], k1 = new byte[32], k2 = new byte[32];
-        MLKemReference.Encapsulate(p, pair.EncapsulationKey.Span, ct, k1);
-        MLKemReference.Decapsulate(p, pair.DecapsulationKey, ct, k2);
+        MLKemOneShot.Encapsulate(p, pair.EncapsulationKey.Span, ct, k1);
+        MLKemOneShot.Decapsulate(p, pair.DecapsulationKey, ct, k2);
         return k1.AsSpan().SequenceEqual(k2);
     });
     Check($"{p}: stateless encaps → key-object decaps", () =>
     {
-        using MLKemKeyPair pair = MLKemReference.GenerateKeyPair(p);
+        using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
         using var key = MLKemDecapsulationKey.ImportDecapsulationKey(p, pair.DecapsulationKey);
         byte[] ct = new byte[p.CiphertextSize], k1 = new byte[32];
-        MLKemReference.Encapsulate(p, pair.EncapsulationKey.Span, ct, k1);
+        MLKemOneShot.Encapsulate(p, pair.EncapsulationKey.Span, ct, k1);
         return key.Decapsulate(ct).AsSpan().SequenceEqual(k1);
     });
     Check($"{p}: key pair passes FIPS 203 §7.1 check", () =>
     {
-        using MLKemKeyPair pair = MLKemReference.GenerateKeyPair(p);
-        return MLKemReference.IsConsistentKeyPair(p, pair.EncapsulationKey.Span, pair.DecapsulationKey);
+        using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
+        return MLKemOneShot.IsConsistentKeyPair(p, pair.EncapsulationKey.Span, pair.DecapsulationKey);
     });
     Check($"{p}: sizes match FIPS 203 Table 3", () => (p.Name, p.EncapsulationKeySize, p.DecapsulationKeySize, p.CiphertextSize) switch
     {
@@ -152,9 +152,9 @@ foreach (MLKemParameters p in new[] { MLKemParameters.MLKem512, MLKemParameters.
     Throws<ArgumentException>("wrong seed length is rejected", () => MLKemDecapsulationKey.ImportPrivateSeed(p, new byte[63]));
     Check("mismatched key pair fails §7.1 check", () =>
     {
-        using MLKemKeyPair a = MLKemReference.GenerateKeyPair(p);
-        using MLKemKeyPair b = MLKemReference.GenerateKeyPair(p);
-        return !MLKemReference.IsConsistentKeyPair(p, a.EncapsulationKey.Span, b.DecapsulationKey);
+        using MLKemKeyPair a = MLKemOneShot.GenerateKeyPair(p);
+        using MLKemKeyPair b = MLKemOneShot.GenerateKeyPair(p);
+        return !MLKemOneShot.IsConsistentKeyPair(p, a.EncapsulationKey.Span, b.DecapsulationKey);
     });
 
     var disposed = MLKemDecapsulationKey.Generate(p);

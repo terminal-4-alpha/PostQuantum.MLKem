@@ -91,7 +91,7 @@ public sealed class DisposalSafetyTests
     [Fact]
     public void Dispose_ZeroesDecapsulationKey_OfKeyPair()
     {
-        var pair = MLKemReference.GenerateKeyPair(MLKemParameters.MLKem768);
+        var pair = MLKemOneShot.GenerateKeyPair(MLKemParameters.MLKem768);
         byte[] dk = (byte[])typeof(MLKemKeyPair).GetField("_decapsulationKey", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(pair)!;
 
         pair.Dispose();

@@ -28,11 +28,11 @@ public class KemBenchmarks
             "ML-KEM-768" => MLKemParameters.MLKem768,
             _ => MLKemParameters.MLKem1024,
         };
-        _keys = MLKemReference.GenerateKeyPair(_p);
+        _keys = MLKemOneShot.GenerateKeyPair(_p);
         _ciphertext = new byte[_p.CiphertextSize];
         _ctOut = new byte[_p.CiphertextSize];
         _secret = new byte[32];
-        MLKemReference.Encapsulate(_p, _keys.EncapsulationKey.Span, _ciphertext, _secret);
+        MLKemOneShot.Encapsulate(_p, _keys.EncapsulationKey.Span, _ciphertext, _secret);
         _dkObject = MLKemDecapsulationKey.ImportDecapsulationKey(_p, _keys.DecapsulationKey);
         _ekObject = MLKemEncapsulationKey.Import(_p, _keys.EncapsulationKey.Span);
     }
@@ -40,14 +40,14 @@ public class KemBenchmarks
     [Benchmark]
     public void KeyGen()
     {
-        using MLKemKeyPair k = MLKemReference.GenerateKeyPair(_p);
+        using MLKemKeyPair k = MLKemOneShot.GenerateKeyPair(_p);
     }
 
     [Benchmark]
-    public void Encapsulate() => MLKemReference.Encapsulate(_p, _keys.EncapsulationKey.Span, _ctOut, _secret);
+    public void Encapsulate() => MLKemOneShot.Encapsulate(_p, _keys.EncapsulationKey.Span, _ctOut, _secret);
 
     [Benchmark]
-    public void Decapsulate() => MLKemReference.Decapsulate(_p, _keys.DecapsulationKey, _ciphertext, _secret);
+    public void Decapsulate() => MLKemOneShot.Decapsulate(_p, _keys.DecapsulationKey, _ciphertext, _secret);
 
     [Benchmark]
     public void Encapsulate_CachedKey() => _ekObject.Encapsulate(_ctOut, _secret);

@@ -18,7 +18,7 @@ if (MLKem.IsSupported)
     RunWithPlatformProvider(message, context);
 }
 
-RunWithReferenceImplementation(message, context);
+RunWithLibrary(message, context);
 
 // Production path: OS-provided ML-KEM (OpenSSL ≥ 3.5 on Linux, CNG with PQC on Windows).
 static void RunWithPlatformProvider(byte[] message, byte[] context)
@@ -38,9 +38,9 @@ static void RunWithPlatformProvider(byte[] message, byte[] context)
     CryptographicOperations.ZeroMemory(recipientSecret);
 }
 
-// Reference path: the managed FIPS 203 implementation in this repository.
+// Library path: the managed FIPS 203 implementation in this repository.
 // Key objects validate and expand once (matrix Â, t̂, H(ek)), then every operation is allocation-free.
-static void RunWithReferenceImplementation(byte[] message, byte[] context)
+static void RunWithLibrary(byte[] message, byte[] context)
 {
     MLKemParameters p = MLKemParameters.MLKem768;
     using MLKemDecapsulationKey recipient = MLKemDecapsulationKey.Generate(p);
@@ -53,7 +53,7 @@ static void RunWithReferenceImplementation(byte[] message, byte[] context)
     byte[] recipientSecret = recipient.Decapsulate(kemCiphertext);
     byte[] opened = Open(recipientSecret, context, sealedPayload);
 
-    Console.WriteLine($"[reference] {Encoding.UTF8.GetString(opened)}");
+    Console.WriteLine($"[library]   {Encoding.UTF8.GetString(opened)}");
     Console.WriteLine($"            ek={p.EncapsulationKeySize} B, dk={p.DecapsulationKeySize} B, ct={p.CiphertextSize} B");
     CryptographicOperations.ZeroMemory(senderSecret);
     CryptographicOperations.ZeroMemory(recipientSecret);

@@ -20,11 +20,18 @@
     <PackageTags>ml-kem;mlkem;fips-203;fips203;kyber;post-quantum;pqc;kem;key-encapsulation;lattice;cryptography</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>See CHANGELOG.md in the repository.</PackageReleaseNotes>
+    <PackageReleaseNotes>https://github.com/terminal-4-alpha/PostQuantum.MLKem/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageOutputPath>$(ArtifactsRoot)/packages</PackageOutputPath>
+
+    <!-- Repository + Source Link: "Go to definition" / step-into on the package opens the exact GitHub source. -->
+    <PackageProjectUrl>https://github.com/terminal-4-alpha/PostQuantum.MLKem</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/terminal-4-alpha/PostQuantum.MLKem</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
   </PropertyGroup>
 
   <ItemGroup>

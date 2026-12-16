@@ -27,19 +27,19 @@ public sealed class KeyObjectTests
     public void KeyObjects_InteroperateWithStaticApi(string name)
     {
         MLKemParameters p = Resolve(name);
-        using MLKemKeyPair pair = MLKemReference.GenerateKeyPair(p);
+        using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
         using var imported = MLKemDecapsulationKey.ImportDecapsulationKey(p, pair.DecapsulationKey);
 
         // static encaps → object decaps
         byte[] ct = new byte[p.CiphertextSize];
         byte[] k1 = new byte[32];
-        MLKemReference.Encapsulate(p, pair.EncapsulationKey.Span, ct, k1);
+        MLKemOneShot.Encapsulate(p, pair.EncapsulationKey.Span, ct, k1);
         Assert.Equal(k1, imported.Decapsulate(ct));
 
         // object encaps → static decaps
         imported.EncapsulationKey.Encapsulate(out byte[] ct2, out byte[] k2);
         byte[] k3 = new byte[32];
-        MLKemReference.Decapsulate(p, pair.DecapsulationKey, ct2, k3);
+        MLKemOneShot.Decapsulate(p, pair.DecapsulationKey, ct2, k3);
         Assert.Equal(k2, k3);
     }
 
@@ -62,7 +62,7 @@ public sealed class KeyObjectTests
     public void ImportThenExport_ReproducesTheExactDecapsulationKey(string name)
     {
         MLKemParameters p = Resolve(name);
-        using MLKemKeyPair pair = MLKemReference.GenerateKeyPair(p);
+        using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
         using var imported = MLKemDecapsulationKey.ImportDecapsulationKey(p, pair.DecapsulationKey);
 
         byte[] exported = new byte[p.DecapsulationKeySize];
@@ -107,7 +107,7 @@ public sealed class KeyObjectTests
     public void ImportDecapsulationKey_RejectsBadHash()
     {
         MLKemParameters p = MLKemParameters.MLKem768;
-        using MLKemKeyPair pair = MLKemReference.GenerateKeyPair(p);
+        using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
         byte[] dk = pair.DecapsulationKey.ToArray();
         dk[^40] ^= 1; // inside H(ek)
 
@@ -150,11 +150,11 @@ public sealed class KeyObjectTests
     public void KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches(string name)
     {
         MLKemParameters p = Resolve(name);
-        using MLKemKeyPair a = MLKemReference.GenerateKeyPair(p);
-        using MLKemKeyPair b = MLKemReference.GenerateKeyPair(p);
+        using MLKemKeyPair a = MLKemOneShot.GenerateKeyPair(p);
+        using MLKemKeyPair b = MLKemOneShot.GenerateKeyPair(p);
 
-        Assert.True(MLKemReference.IsConsistentKeyPair(p, a.EncapsulationKey.Span, a.DecapsulationKey));
-        Assert.False(MLKemReference.IsConsistentKeyPair(p, a.EncapsulationKey.Span, b.DecapsulationKey));
+        Assert.True(MLKemOneShot.IsConsistentKeyPair(p, a.EncapsulationKey.Span, a.DecapsulationKey));
+        Assert.False(MLKemOneShot.IsConsistentKeyPair(p, a.EncapsulationKey.Span, b.DecapsulationKey));
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public sealed class KeyObjectTests
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         static byte[] CreateAndAbandon(out WeakReference owner)
         {
-            var pair = MLKemReference.GenerateKeyPair(MLKemParameters.MLKem512);
+            var pair = MLKemOneShot.GenerateKeyPair(MLKemParameters.MLKem512);
             var field = typeof(MLKemKeyPair).GetField("_decapsulationKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
             byte[] internalBuffer = (byte[])field.GetValue(pair)!;
             Assert.Contains(internalBuffer, b => b != 0);
