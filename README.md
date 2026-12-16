@@ -10,7 +10,7 @@ trim- and Native-AOT-compatible, zero dependencies.
 |---|---|
 | Package | `PostQuantum.MLKem` 1.0.0 — `lib/net10.0`, `lib/net11.0`, XML docs, symbols (`.snupkg`) |
 | Speed (ML-KEM-768, cached key, Xeon 2.1 GHz) | encapsulate ≈ 26 µs, decapsulate ≈ 40 µs, 0 B allocated |
-| Verification | 256 tests × 2 runtimes, byte-exact vectors from an independent implementation, FIPS 203 checklist, consumer smoke test incl. Native AOT |
+| Verification | 256 tests × 2 runtimes on Linux x64/ARM64 and Windows; byte-exact vectors from an independent implementation; interop with the OS ML-KEM (Windows CNG, OpenSSL ≥ 3.5); FIPS 203 checklist; consumer smoke test incl. Native AOT |
 | Docs | [Package README](docs/PACKAGE.md) · [FIPS 203 conformance](docs/FIPS203-CONFORMANCE.md) · [Security & performance review](docs/REVIEW.md) · [Code review](docs/CODE-REVIEW.md) · [Verification report](docs/VERIFICATION.md) · [Changelog](CHANGELOG.md) |
 
 > **When not to use it.** This is not a CMVP-validated module. Where `System.Security.Cryptography.MLKem.IsSupported`

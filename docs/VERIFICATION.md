@@ -30,13 +30,14 @@ lib/net11.0/PostQuantum.MLKem.dll + .xml
 PostQuantum.MLKem.1.0.0.snupkg → lib/net10.0/*.pdb, lib/net11.0/*.pdb
 ```
 
-## Continuous integration (GitHub Actions, first runs)
+## Continuous integration (GitHub Actions)
 
-| Runner | Result |
-|---|---|
-| `ubuntu-latest` (`build.sh --aot`) | ✅ passed |
-| `windows-latest` (`build.ps1`) | ✅ passed: **512/512 tests, 0 skipped**. Windows CNG supports ML-KEM, so all 18 interop tests against `System.Security.Cryptography.MLKem` ran and passed on .NET 10 and 11. Scalar-path run: 506 passed, 6 skipped (AVX2-only tests). Smoke test 41/41 on both runtimes. |
-| `macos-latest` (ARM64) | ❌ never started: GitHub reported "job was not acquired by Runner of type hosted even after multiple attempts" (macOS arm64 capacity). Replaced by `ubuntu-24.04-arm` for ARM64 coverage on every PR; macOS is now a manual, opt-in job. |
+| Job | Runner | Result |
+|---|---|---|
+| linux-x64 | `ubuntu-latest` = Ubuntu 26.04 (`build.sh --aot`) | ✅ **512/512 tests, 0 skipped**: OpenSSL ≥ 3.5 provides ML-KEM, so the interop tests against `System.Security.Cryptography.MLKem` ran and passed. Scalar run 506 passed (6 AVX2-only skipped). Smoke test 41/41 on .NET 10, .NET 11 and Native AOT. |
+| windows-x64 | `windows-latest` (`build.ps1`) | ✅ **512/512 tests, 0 skipped**: interop against Windows CNG ML-KEM passed. Scalar run 506 passed. Smoke test 41/41 on both runtimes. |
+| linux-arm64 | `ubuntu-24.04-arm` (real ARM64, scalar path) | ✅ 488 passed, 0 failed, 24 skipped (18 interop: OpenSSL 3.0 on that image; 6 AVX2-only). Smoke test 41/41 on both runtimes. |
+| macos-arm64 | `macos-latest` (manual only) | Hosted macOS runners were never acquired in automatic runs ("job was not acquired by Runner of type hosted even after multiple attempts"), so the job is opt-in via Run workflow. |
 
 ## What the 41 consumer checks cover
 
@@ -52,6 +53,5 @@ PostQuantum.MLKem.1.0.0.snupkg → lib/net10.0/*.pdb, lib/net11.0/*.pdb
 | Item | Why | Covered by |
 |---|---|---|
 | macOS (ARM64) | Hosted macOS runners were never acquired (GitHub capacity) | Manual run: Actions → ci → Run workflow → tick "macos" |
-| Interop with `System.Security.Cryptography.MLKem` on Linux | OpenSSL 3.0 here | A machine or CI image with OpenSSL ≥ 3.5 |
 | NIST ACVP vectors | Not imported yet | See `FIPS203-CONFORMANCE.md`, Known gaps |
 | PowerShell 7.7.1 | Crashed at startup in this sandbox (policy-settings bug, before any script line ran) | Script verified with 7.6.11 |

@@ -70,6 +70,6 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 | Gap | Impact | Next action |
 |---|---|---|
 | NIST ACVP / CAVP official vectors not run | Correctness rests on an independent implementation, literal spec transcriptions and the Appendix A tables, not on NIST's own vectors | Import the ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` JSON files and run them |
-| Interop with `System.Security.Cryptography.MLKem` on Linux (OpenSSL ≥ 3.5) | ✅ **Verified on Windows** (GitHub Actions `windows-latest`, CNG ML-KEM): the seed-import, platform→library and library→platform tests passed for all three parameter sets on .NET 10 and 11, with both AVX2 and scalar paths. Not yet run against OpenSSL ≥ 3.5. | Optional: add a Linux CI job on an image with OpenSSL ≥ 3.5 |
+| Interop with `System.Security.Cryptography.MLKem` | ✅ **Verified in CI against both OS implementations**: Windows CNG (`windows-latest`) and OpenSSL ≥ 3.5 (`ubuntu-latest` = Ubuntu 26.04). The seed-import, platform→library and library→platform tests passed for all three parameter sets on .NET 10 and 11, with both AVX2 and scalar paths. | Closed |
 | Constant-time behaviour not checked automatically | Regression risk with future JIT versions | Add a dudect-style timing test and a `DOTNET_JitDisasm` check in CI |
 | Not a CMVP-validated module | Not acceptable where FIPS 140-3 validation is mandatory | Use the OS provider (`System.Security.Cryptography.MLKem`) there |
