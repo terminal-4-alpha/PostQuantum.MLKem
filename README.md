@@ -53,7 +53,7 @@ dotnet add package PostQuantum.MLKem
 dotnet nuget push artifacts/packages/PostQuantum.MLKem.1.0.0.nupkg --source <feed-url> --api-key <key>
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) does this automatically for `v*` tags when a `NUGET_API_KEY` secret is set.
+The CI workflow (`.github/workflows/ci.yml`) builds and tests on Linux x64, Linux ARM64 and Windows for every PR, and publishes to nuget.org for `v*` tags when a `NUGET_API_KEY` secret is set. A macOS run is available on demand (Actions → ci → Run workflow).
 
 **Minimal usage:**
 

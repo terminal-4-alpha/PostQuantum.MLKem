@@ -36,7 +36,7 @@ PostQuantum.MLKem.1.0.0.snupkg → lib/net10.0/*.pdb, lib/net11.0/*.pdb
 |---|---|
 | `ubuntu-latest` (`build.sh --aot`) | ✅ passed |
 | `windows-latest` (`build.ps1`) | ✅ passed: **512/512 tests, 0 skipped**. Windows CNG supports ML-KEM, so all 18 interop tests against `System.Security.Cryptography.MLKem` ran and passed on .NET 10 and 11. Scalar-path run: 506 passed, 6 skipped (AVX2-only tests). Smoke test 41/41 on both runtimes. |
-| `macos-latest` (ARM64) | ⏳ still waiting for a runner at the time of writing |
+| `macos-latest` (ARM64) | ❌ never started: GitHub reported "job was not acquired by Runner of type hosted even after multiple attempts" (macOS arm64 capacity). Replaced by `ubuntu-24.04-arm` for ARM64 coverage on every PR; macOS is now a manual, opt-in job. |
 
 ## What the 41 consumer checks cover
 
@@ -51,7 +51,7 @@ PostQuantum.MLKem.1.0.0.snupkg → lib/net10.0/*.pdb, lib/net11.0/*.pdb
 
 | Item | Why | Covered by |
 |---|---|---|
-| macOS (ARM64) | Not available in this environment; the CI job was still waiting for a runner | `.github/workflows/ci.yml` |
+| macOS (ARM64) | Hosted macOS runners were never acquired (GitHub capacity) | Manual run: Actions → ci → Run workflow → tick "macos" |
 | Interop with `System.Security.Cryptography.MLKem` on Linux | OpenSSL 3.0 here | A machine or CI image with OpenSSL ≥ 3.5 |
 | NIST ACVP vectors | Not imported yet | See `FIPS203-CONFORMANCE.md`, Known gaps |
 | PowerShell 7.7.1 | Crashed at startup in this sandbox (policy-settings bug, before any script line ran) | Script verified with 7.6.11 |

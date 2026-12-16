@@ -63,7 +63,7 @@
 
 ## Open items (not verifiable by this reviewer)
 - **Independent review.** An author's review can't catch the author's blind spots. Before publishing, have someone else review the code (a colleague, or a separate reviewer agent if you ask for one), focusing on `MLKemCore`, `KPke` and `MLKemDecapsulationKey`.
-- **Unexecuted CI.** Windows and macOS runners, the platform-interop tests, and the NIST ACVP vectors (see `FIPS203-CONFORMANCE.md`).
+- **CI coverage.** Windows (including the platform-interop tests) and Linux x64/ARM64 run on every PR; macOS is manual because of GitHub runner capacity. NIST ACVP vectors are still to do (see `FIPS203-CONFORMANCE.md`).
 
 ## Change description (for the commit)
 

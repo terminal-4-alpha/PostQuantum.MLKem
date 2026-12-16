@@ -6,31 +6,55 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: 'Also run the macOS (ARM64) job. Best effort: GitHub-hosted macOS capacity is often constrained.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# One run per PR / branch / tag: a newer push cancels the older, still-running run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu: x64 + AVX2 and scalar paths, Native AOT; windows: PowerShell script, CNG SHA-3;
-        # macos (ARM64): real scalar path end to end.
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          # x64: AVX2 and scalar paths, Native AOT, the package that gets published.
+          - name: linux-x64
+            os: ubuntu-latest
+            aot: true
+            primary: true
+          # ARM64: the real scalar path (no AVX2), as on Apple silicon and ARM servers.
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            aot: false
+            primary: false
+          # Windows: PowerShell script, CNG SHA-3 and CNG ML-KEM interop tests.
+          - name: windows-x64
+            os: windows-latest
+            aot: false
+            primary: false
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       # Newline-separated, case-insensitive terms (e.g. personal names) that must never appear in the repository.
       # Kept in a repository secret so the terms themselves never live in the code. Unset = guard skipped.
       FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6 # v6+ is required: this repository uses the SHA-256 object format
         with:
           fetch-depth: 0 # full history, so the guard can check every commit
 
       - name: Guard — forbidden terms in files and commit metadata
-        if: runner.os == 'Linux' && env.FORBIDDEN_TERMS != ''
+        if: matrix.primary && env.FORBIDDEN_TERMS != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -48,7 +72,7 @@ jobs:
           rm -f "$terms"
           exit $status
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
             10.0.x
@@ -56,7 +80,7 @@ jobs:
 
       - name: Build, test, pack, smoke-test (bash)
         if: runner.os != 'Windows'
-        run: bash ./build.sh ${{ runner.os == 'Linux' && '--aot' || '' }}
+        run: bash ./build.sh ${{ matrix.aot && '--aot' || '' }}
 
       - name: Build, test, pack, smoke-test (PowerShell)
         if: runner.os == 'Windows'
@@ -64,28 +88,48 @@ jobs:
         run: ./build.ps1
 
       - name: Upload package
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        if: matrix.primary
+        uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
           path: artifacts/packages/*
           if-no-files-found: error
+
+  macos:
+    # Manual only (Actions → ci → Run workflow → tick "macos"): hosted macOS ARM64 runners are capacity-constrained
+    # and were never acquired in automatic runs, which turned every PR red for reasons unrelated to the code.
+    # ARM64 coverage for every PR comes from the linux-arm64 job above.
+    name: macos-arm64 (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.macos
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build, test, pack, smoke-test
+        run: bash ./build.sh
 
   publish:
     # Runs only for version tags (git tag v1.0.0 && git push --tags) and only if the NUGET_API_KEY secret exists.
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Job-level on purpose: a step's own `env` is not visible to that step's `if`.
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: nuget-packages
           path: packages
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 11.0.x
       - name: Push to nuget.org
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         if: env.NUGET_API_KEY != ''
         run: dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
