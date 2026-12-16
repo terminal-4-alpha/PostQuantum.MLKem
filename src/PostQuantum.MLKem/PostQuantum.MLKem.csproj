@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net10.0 = current LTS (usable from any .NET 10+ app); net11.0 = latest. -->
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>PostQuantum.MLKem</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+
+    <!-- Usable from trimmed, single-file and Native AOT apps; the analyzers enforce it. -->
+    <IsAotCompatible>true</IsAotCompatible>
+
+    <!-- NuGet package -->
+    <IsPackable>true</IsPackable>
+    <PackageId>PostQuantum.MLKem</PackageId>
+    <Title>ML-KEM (FIPS 203) for .NET</Title>
+    <Description>Managed, allocation-free implementation of ML-KEM (FIPS 203) — ML-KEM-512/768/1024 key generation, encapsulation and decapsulation with the Section 7 input checks. Portable (no OS crypto provider needed), AVX2-accelerated on x64, trim/AOT-compatible. Not a CMVP-validated module: prefer System.Security.Cryptography.MLKem where the platform supports it.</Description>
+    <PackageTags>ml-kem;mlkem;fips-203;fips203;kyber;post-quantum;pqc;kem;key-encapsulation;lattice;cryptography</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>See CHANGELOG.md in the repository.</PackageReleaseNotes>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageOutputPath>$(ArtifactsRoot)/packages</PackageOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../docs/PACKAGE.md" Pack="true" PackagePath="README.md" Visible="false" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PostQuantum.MLKem.Tests" />
+    <InternalsVisibleTo Include="PostQuantum.MLKem.Benchmarks" />
+  </ItemGroup>
+
+</Project>

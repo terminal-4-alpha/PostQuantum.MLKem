@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Consumer smoke test: installs the packed PostQuantum.MLKem .nupkg from artifacts/packages and exercises the
+    public API exactly as a third-party app would. Not part of the solution (it needs the package to exist first).
+    Run through ./build.sh or ./build.ps1, or:  dotnet run -f net10.0 -p:MLKemPackageVersion=1.0.0
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <MLKemPackageVersion Condition="'$(MLKemPackageVersion)' == ''">1.0.0</MLKemPackageVersion>
+    <!-- Private package cache: a re-packed version with the same number is never served stale from ~/.nuget. -->
+    <RestorePackagesPath>$(MSBuildThisFileDirectory).packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PostQuantum.MLKem" Version="[$(MLKemPackageVersion)]" />
+  </ItemGroup>
+
+</Project>
