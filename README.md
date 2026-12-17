@@ -78,6 +78,7 @@ is also the README shown on NuGet.
 | [Encryption sample](samples/PostQuantum.MLKem.Samples.Encryption/README.md) | Encrypting messages and files, envelope format, security notes |
 | [FIPS 203 conformance](docs/FIPS203-CONFORMANCE.md) | Every algorithm and requirement mapped to code and tests; known gaps |
 | [Verification report](docs/VERIFICATION.md) | Latest local and CI results |
+| [Constant-time evidence](docs/CONSTANT-TIME.md) | Division check of the JIT output in CI; statistical timing test and its results |
 | [Logging policy](docs/LOGGING.md) | No `Console` anywhere; the library never logs; applications use `ILogger` |
 | [Releasing](docs/RELEASING.md) | One-time setup and the release procedure |
 | [Reviews](docs/reviews/README.md) | Dated review records |
@@ -132,6 +133,8 @@ samples/PostQuantum.MLKem.Samples.Encryption/  messages and files: ML-KEM → HK
 samples/PostQuantum.MLKem.Sample/              minimal example, side by side with System.Security.Cryptography.MLKem
 benchmarks/                                    BenchmarkDotNet
 tools/keccak_gen.py                            generates the unrolled Keccak permutation
+tools/ConstantTimeCheck/, constant-time-check.sh, check_jit_division.py
+                                               constant-time evidence: JIT division check, timing test
 docs/                                          package guide, conformance, verification, releasing, reviews
 Directory.Build.props                          version, authors, shared build settings (bump VersionPrefix here)
 Directory.Packages.props                       third-party package versions (central package management)
@@ -150,9 +153,10 @@ Directory.Packages.props                       third-party package versions (cen
   pinned arrays, wiped on `Dispose` and by finalizers. Keys are only copied out, never lent, so no wipe can happen
   under a caller still using a key. Copies the library returns (exported keys, `byte[]` shared secrets) belong to
   the caller, who should zero them after use.
-- **Constant-time design.** The source has no secret-dependent branches or divisions. The x64 JIT output of .NET 11
-  was inspected manually once; .NET 10, ARM64 and tiered (unoptimized) code were not, and there is no automated
-  timing test yet (see [Known gaps](docs/FIPS203-CONFORMANCE.md#known-gaps)). No floating point is used anywhere,
+- **Constant-time design.** The source has no secret-dependent branches or divisions. CI checks the machine code
+  for hardware division at every JIT tier, on x64 and ARM64, for .NET 10 and 11; a statistical timing test runs
+  weekly but is inconclusive on shared runners ([constant-time evidence](docs/CONSTANT-TIME.md)). Branches in the
+  machine code were inspected manually once (x64, .NET 11). No floating point is used anywhere,
   which a test enforces on the compiled IL.
 - **No output from the library.** It never logs or emits telemetry, so secrets and secret-dependent timing
   cannot leak through output; it reports failures through exceptions. Nothing in the repository writes to
@@ -191,5 +195,5 @@ targets a newer CPU baseline (see the [package guide](docs/PACKAGE.md#behaviour-
   cryptanalysis and implementation flaws.
 - **Sizes.** Encapsulation keys and ciphertexts are large (1184 and 1088 bytes at ML-KEM-768), which matters for
   tokens, headers and cookies.
-- **Open items.** An automated timing test, macOS CI coverage and an independent human cryptographic review are not
-  done yet; see [Known gaps](docs/FIPS203-CONFORMANCE.md#known-gaps).
+- **Open items.** A conclusive timing test on a dedicated machine, macOS CI coverage and an independent human
+  cryptographic review are not done yet; see [Known gaps](docs/FIPS203-CONFORMANCE.md#known-gaps).

@@ -86,7 +86,7 @@ partial or platform-dependent · ❌ not done.
 
 | Gap | Impact | Next action |
 |---|---|---|
-| Constant-time behaviour checked only once, manually | The x64 .NET 11 JIT output was inspected; .NET 10, ARM64, tiered (unoptimized) code and future JIT versions were not. Regressions would go unnoticed. | Add a statistical timing-leak test (dudect-style) and a `DOTNET_JitDisasm` check in CI |
+| Constant-time behaviour only partly verified by machine | CI checks the machine code for hardware division at every JIT tier, on x64 and ARM64, for .NET 10 and 11 ([constant-time evidence](CONSTANT-TIME.md)). Secret-dependent branches and memory indexes in the machine code are not checked automatically (x64 .NET 11 inspected manually once). The statistical timing test is inconclusive on shared runners. | Run the timing test on a quiet, dedicated machine with 10⁷ or more samples per class; consider an automated branch check of the decapsulation path |
 | Register spills | The JIT may copy secrets to registers or stack slots that the explicit wipes cannot reach | None possible in managed code; limit exposure with OS controls (no core dumps, encrypted swap) |
 | Physical side channels (power, electromagnetic) | No masking or other countermeasures | Out of scope for server workloads; use hardware-protected modules where this matters |
 | No independent human cryptographic review | All reviews so far were done with AI assistance (see [Reviews](reviews/README.md)) | Commission an expert review of `MLKemCore`, `KPke` and `MLKemDecapsulationKey` |
