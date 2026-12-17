@@ -60,18 +60,26 @@ jobs:
           TIP: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          owner='terminal-4-alpha'
-          owner_email='+terminal-4-alpha@users.noreply.github.com'
+          # The account is identified by its GitHub no-reply address (it embeds the account ID). The name may be the
+          # login (local commits) or the account's display name (merges and squashes made in the GitHub web UI).
+          owner_email='361719906+terminal-4-alpha@users.noreply.github.com'
+          owner_names=('terminal-4-alpha' 'Terminal 4 Alpha')
+          is_owner() {  # $1 = name, $2 = email; no pipes, so pipefail can't turn an early grep exit into a failure
+            [[ "$2" == "$owner_email" ]] || return 1
+            local name
+            for name in "${owner_names[@]}"; do [[ "$1" == "$name" ]] && return 0; done
+            return 1
+          }
           bad=0
-          # Author: always the owner. Committer: the owner, or GitHub itself (web-UI merges and edits).
+          # Author: always the account. Committer: the account, or GitHub itself (web-UI merges and edits).
           # Only commit IDs are printed, never the offending names or addresses.
           while IFS=$'\t' read -r sha an ae cn ce; do
             author_ok=false; committer_ok=false
-            [[ "$an" == "$owner" && "$ae" == *"$owner_email" ]] && author_ok=true
-            [[ "$cn" == "$owner" && "$ce" == *"$owner_email" ]] && committer_ok=true
+            is_owner "$an" "$ae" && author_ok=true
+            is_owner "$cn" "$ce" && committer_ok=true
             [[ "$cn" == "GitHub" && "$ce" == "noreply@github.com" ]] && committer_ok=true
             if [[ "$author_ok" != true || "$committer_ok" != true ]]; then
-              echo "::error::Commit $sha is not attributed to $owner (author ok: $author_ok, committer ok: $committer_ok)."
+              echo "::error::Commit $sha is not attributed to terminal-4-alpha (author ok: $author_ok, committer ok: $committer_ok)."
               bad=1
             fi
           done < <(git log --format='%H%x09%an%x09%ae%x09%cn%x09%ce' "$TIP")

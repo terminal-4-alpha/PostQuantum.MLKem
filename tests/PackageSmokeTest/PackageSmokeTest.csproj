@@ -19,6 +19,13 @@
 
   <ItemGroup>
     <PackageReference Include="PostQuantum.MLKem" Version="[$(MLKemPackageVersion)]" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
+  </ItemGroup>
+
+  <!-- The repository's no-Console rule, applied here explicitly because this project inherits no repo settings. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
+    <AdditionalFiles Include="../../BannedSymbols.txt" />
   </ItemGroup>
 
 </Project>

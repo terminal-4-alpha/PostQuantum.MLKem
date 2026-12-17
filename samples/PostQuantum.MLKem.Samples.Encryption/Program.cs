@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using PostQuantum.MLKem;
 using PostQuantum.MLKem.Samples.Encryption;
 
@@ -14,38 +16,50 @@ using PostQuantum.MLKem.Samples.Encryption;
 //   dotnet run -f net11.0 -- decrypt <recipient.key> <in> <out> decrypt it (output kept only if it authenticates)
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// All output goes through ILogger, never Console: errors to standard error, the rest to standard output.
+// Log names, sizes and outcomes; never keys, seeds, shared secrets or plaintext.
+// Disposing the factory flushes the console logger's background queue before the process exits.
+using ILoggerFactory loggerFactory = LoggerFactory.Create(builder => builder
+    .AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Error)
+    .AddSimpleConsole(options =>
+    {
+        options.SingleLine = true;
+        options.ColorBehavior = LoggerColorBehavior.Disabled;
+    }));
+ILogger logger = loggerFactory.CreateLogger("mlkem-encrypt");
+var cli = new Cli(logger);
+
 try
 {
     return (args.Length == 0 ? "demo" : args[0].ToLowerInvariant()) switch
     {
-        "demo" => Demo.Run(),
-        "keygen" when args.Length is 2 or 3 => Cli.KeyGen(args[1], args.Length == 3 ? args[2] : "ML-KEM-768"),
-        "encrypt" when args.Length == 4 => Cli.EncryptFile(args[1], args[2], args[3]),
-        "decrypt" when args.Length == 4 => Cli.DecryptFile(args[1], args[2], args[3]),
-        _ => Cli.Usage(),
+        "demo" => new Demo(logger, cli).Run(),
+        "keygen" when args.Length is 2 or 3 => cli.KeyGen(args[1], args.Length == 3 ? args[2] : "ML-KEM-768"),
+        "encrypt" when args.Length == 4 => cli.EncryptFile(args[1], args[2], args[3]),
+        "decrypt" when args.Length == 4 => cli.DecryptFile(args[1], args[2], args[3]),
+        _ => cli.Usage(),
     };
 }
 catch (Exception e) when (e is CryptographicException or IOException or InvalidDataException or ArgumentException or InvalidOperationException)
 {
-    Console.Error.WriteLine($"error: {e.Message}");
+    logger.LogError("{ExceptionType}: {Message}", e.GetType().Name, e.Message);
     return 1;
 }
 
-internal static class Cli
+/// <summary>The command-line commands. Results are reported through the logger.</summary>
+internal sealed class Cli(ILogger logger)
 {
-    public static int Usage()
+    public int Usage()
     {
-        Console.WriteLine("""
-            Usage:
-              mlkem-encrypt demo
-              mlkem-encrypt keygen  <directory> [ML-KEM-512|ML-KEM-768|ML-KEM-1024]
-              mlkem-encrypt encrypt <recipient.pub> <input-file> <output-file>
-              mlkem-encrypt decrypt <recipient.key> <input-file> <output-file>
-            """);
+        logger.LogInformation("Usage:");
+        logger.LogInformation("  mlkem-encrypt demo");
+        logger.LogInformation("  mlkem-encrypt keygen  <directory> [ML-KEM-512|ML-KEM-768|ML-KEM-1024]");
+        logger.LogInformation("  mlkem-encrypt encrypt <recipient.pub> <input-file> <output-file>");
+        logger.LogInformation("  mlkem-encrypt decrypt <recipient.key> <input-file> <output-file>");
         return 2;
     }
 
-    public static int KeyGen(string directory, string parameterSet)
+    public int KeyGen(string directory, string parameterSet)
     {
         MLKemParameters parameters = KeyFiles.ParseParameters(parameterSet);
         Directory.CreateDirectory(directory);
@@ -56,13 +70,13 @@ internal static class Cli
         KeyFiles.WritePrivateKey(privatePath, key); // fails rather than overwrite an existing key
         KeyFiles.WritePublicKey(publicPath, key.EncapsulationKey);
 
-        Console.WriteLine($"{parameters.Name} key pair created.");
-        Console.WriteLine($"  share     {publicPath}");
-        Console.WriteLine($"  keep safe {privatePath}  (anyone holding it can decrypt; owner-only permissions on Linux/macOS)");
+        logger.LogInformation("{Parameters} key pair created.", parameters.Name);
+        logger.LogInformation("  share     {PublicKeyPath}", publicPath);
+        logger.LogInformation("  keep safe {PrivateKeyPath} (anyone holding it can decrypt; owner-only permissions on Linux/macOS)", privatePath);
         return 0;
     }
 
-    public static int EncryptFile(string publicKeyPath, string inputPath, string outputPath)
+    public int EncryptFile(string publicKeyPath, string inputPath, string outputPath)
     {
         MLKemEncapsulationKey recipient = KeyFiles.ReadPublicKey(publicKeyPath);
         using (FileStream input = File.OpenRead(inputPath))
@@ -71,11 +85,11 @@ internal static class Cli
             HybridEncryption.Encrypt(recipient, input, output);
         }
 
-        Console.WriteLine($"Encrypted {inputPath} → {outputPath} for {recipient.Parameters.Name}.");
+        logger.LogInformation("Encrypted {InputPath} -> {OutputPath} for {Parameters}.", inputPath, outputPath, recipient.Parameters.Name);
         return 0;
     }
 
-    public static int DecryptFile(string privateKeyPath, string inputPath, string outputPath)
+    public int DecryptFile(string privateKeyPath, string inputPath, string outputPath)
     {
         using MLKemDecapsulationKey recipient = KeyFiles.ReadPrivateKey(privateKeyPath);
         if (File.Exists(outputPath))
@@ -102,44 +116,44 @@ internal static class Cli
             throw;
         }
 
-        Console.WriteLine($"Decrypted and authenticated {inputPath} → {outputPath}.");
+        logger.LogInformation("Decrypted and authenticated {InputPath} -> {OutputPath}.", inputPath, outputPath);
         return 0;
     }
 }
 
-internal static class Demo
+/// <summary>Walks through every scenario and reports each check through the logger.</summary>
+internal sealed class Demo(ILogger logger, Cli cli)
 {
-    private static int _failures;
+    private int _failures;
 
-    public static int Run()
+    public int Run()
     {
-        Console.OutputEncoding = Encoding.UTF8;
-        Console.WriteLine("PostQuantum.MLKem — encryption sample (ML-KEM-768 + HKDF-SHA256 + AES-256-GCM)\n");
+        logger.LogInformation("PostQuantum.MLKem encryption sample (ML-KEM-768 + HKDF-SHA256 + AES-256-GCM)");
 
         // 1. The recipient creates a key pair and publishes the encapsulation key. ────────────────────────────
         MLKemParameters parameters = MLKemParameters.MLKem768;
         using MLKemDecapsulationKey recipientKey = MLKemDecapsulationKey.Generate(parameters);
         byte[] published = recipientKey.EncapsulationKey.ExportEncapsulationKey();
-        Console.WriteLine($"1. Recipient key: {parameters.Name}, public key {published.Length} B, private seed 64 B");
+        logger.LogInformation("1. Recipient key: {Parameters}, public key {PublicKeySize} B, private seed {SeedSize} B",
+            parameters.Name, published.Length, MLKemKeyPair.PrivateSeedSize);
 
         // 2. A sender imports the published key (validated, FIPS 203 §7.2) and encrypts a message. ────────────
         MLKemEncapsulationKey senderView = MLKemEncapsulationKey.Import(parameters, published);
         byte[] message = Encoding.UTF8.GetBytes("Wire €12,500 to account 0042 before Friday. — Finance");
         byte[] context = Encoding.UTF8.GetBytes("invoice:2026-0042"); // authenticated, not encrypted
         byte[] envelope = HybridEncryption.Encrypt(senderView, message, context);
-        Console.WriteLine($"2. Encrypted {message.Length} B → envelope {envelope.Length} B " +
-                          $"(header {HybridEncryption.HeaderSize} + KEM {parameters.CiphertextSize} + data {message.Length} + tag {HybridEncryption.TagSize})");
+        logger.LogInformation("2. Encrypted {MessageSize} B -> envelope {EnvelopeSize} B (header {HeaderSize} + KEM {KemSize} + data {DataSize} + tag {TagSize})",
+            message.Length, envelope.Length, HybridEncryption.HeaderSize, parameters.CiphertextSize, message.Length, HybridEncryption.TagSize);
 
         byte[] opened = HybridEncryption.Decrypt(recipientKey, envelope, context);
         Expect("   decrypts to the original message", opened.AsSpan().SequenceEqual(message));
-        Console.WriteLine($"   \"{Encoding.UTF8.GetString(opened)}\"");
 
         byte[] again = HybridEncryption.Encrypt(senderView, message, context);
         Expect("   the same message encrypts differently every time (fresh KEM secret)", !again.AsSpan().SequenceEqual(envelope));
 
         // 3. Every modification is rejected. ───────────────────────────────────────────────────────────────────
-        Console.WriteLine("3. Tamper detection");
-        Rejects("   flipped bit in the KEM ciphertext (implicit rejection → wrong key → tag fails)",
+        logger.LogInformation("3. Tamper detection");
+        Rejects("   flipped bit in the KEM ciphertext (implicit rejection -> wrong key -> tag fails)",
             () => HybridEncryption.Decrypt(recipientKey, Flip(envelope, HybridEncryption.HeaderSize + 100), context));
         Rejects("   flipped bit in the encrypted data",
             () => HybridEncryption.Decrypt(recipientKey, Flip(envelope, envelope.Length - HybridEncryption.TagSize - 1), context));
@@ -160,7 +174,7 @@ internal static class Demo
         }
 
         // 4. The private key is stored as its 64-byte seed and restored later. ─────────────────────────────────
-        Console.WriteLine("4. Key storage");
+        logger.LogInformation("4. Key storage");
         byte[] seed = new byte[MLKemKeyPair.PrivateSeedSize];
         Expect("   private seed exported", recipientKey.TryExportPrivateSeed(seed));
         using (MLKemDecapsulationKey restored = MLKemDecapsulationKey.ImportPrivateSeed(parameters, seed))
@@ -172,7 +186,7 @@ internal static class Demo
         CryptographicOperations.ZeroMemory(seed);
 
         // 5. Files and streams: authenticated 64 KiB chunks. ───────────────────────────────────────────────────
-        Console.WriteLine("5. File encryption (streaming, 64 KiB chunks)");
+        logger.LogInformation("5. File encryption (streaming, 64 KiB chunks)");
         string directory = Path.Combine(Path.GetTempPath(), "mlkem-sample-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
@@ -185,9 +199,9 @@ internal static class Demo
             byte[] fileContent = RandomNumberGenerator.GetBytes(3 * HybridEncryption.ChunkSize + 1234);
             File.WriteAllBytes(plainPath, fileContent);
 
-            Expect("   keygen writes recipient.pub and recipient.key", Cli.KeyGen(keyDirectory, "ML-KEM-1024") == 0);
-            Expect("   encrypt", Cli.EncryptFile(Path.Combine(keyDirectory, "recipient.pub"), plainPath, sealedPath) == 0);
-            Expect("   decrypt", Cli.DecryptFile(Path.Combine(keyDirectory, "recipient.key"), sealedPath, decryptedPath) == 0);
+            Expect("   keygen writes recipient.pub and recipient.key", cli.KeyGen(keyDirectory, "ML-KEM-1024") == 0);
+            Expect("   encrypt", cli.EncryptFile(Path.Combine(keyDirectory, "recipient.pub"), plainPath, sealedPath) == 0);
+            Expect("   decrypt", cli.DecryptFile(Path.Combine(keyDirectory, "recipient.key"), sealedPath, decryptedPath) == 0);
             Expect("   decrypted file is identical (SHA-256)",
                 SHA256.HashData(File.ReadAllBytes(decryptedPath)).AsSpan().SequenceEqual(SHA256.HashData(fileContent)));
 
@@ -218,29 +232,41 @@ internal static class Demo
             Directory.Delete(directory, recursive: true);
         }
 
-        Console.WriteLine(_failures == 0 ? "\nAll scenarios behaved as expected." : $"\n{_failures} scenario(s) FAILED.");
+        if (_failures == 0)
+        {
+            logger.LogInformation("All scenarios behaved as expected.");
+        }
+        else
+        {
+            logger.LogError("{Failures} scenario(s) FAILED.", _failures);
+        }
+
         return _failures == 0 ? 0 : 1;
     }
 
-    private static void Expect(string description, bool condition)
+    private void Expect(string description, bool condition)
     {
-        Console.WriteLine($"   {(condition ? "✔" : "✘")} {description.Trim()}");
-        if (!condition)
+        if (condition)
         {
+            logger.LogInformation("   [ok]   {Check}", description.Trim());
+        }
+        else
+        {
+            logger.LogError("   [FAIL] {Check}", description.Trim());
             _failures++;
         }
     }
 
-    private static void Rejects(string description, Action decrypt)
+    private void Rejects(string description, Action decrypt)
     {
         try
         {
             decrypt();
-            Expect(description + " — NOT rejected", false);
+            Expect(description + " - NOT rejected", false);
         }
         catch (CryptographicException e)
         {
-            Expect($"{description} — rejected ({e.GetType().Name})", true);
+            Expect($"{description} - rejected ({e.GetType().Name})", true);
         }
     }
 
