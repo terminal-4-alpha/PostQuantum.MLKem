@@ -34,6 +34,11 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
   </PropertyGroup>
 
+  <!-- On top of the repository-wide Console ban: the library itself never logs or emits telemetry (docs/LOGGING.md). -->
+  <ItemGroup>
+    <AdditionalFiles Include="BannedSymbols.Library.txt" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="../../docs/PACKAGE.md" Pack="true" PackagePath="README.md" Visible="false" />
     <None Include="../../LICENSE" Pack="true" PackagePath="\" Visible="false" />

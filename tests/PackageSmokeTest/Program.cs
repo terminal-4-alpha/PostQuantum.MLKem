@@ -1,13 +1,24 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using PostQuantum.MLKem;
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 // Consumer smoke test for the PostQuantum.MLKem NuGet package. Uses ONLY the public API, from the
 // packed .nupkg, and exits non-zero on the first failed expectation. No test framework, so it also
-// runs as a trimmed / Native AOT binary.
+// runs as a trimmed / Native AOT binary. Output goes through ILogger (never Console); the build
+// scripts look for the "AVX2=True, AOT=True" text of the first line, so keep it.
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Disposing the factory flushes the console logger's background queue before the process exits.
+using ILoggerFactory loggerFactory = LoggerFactory.Create(builder => builder.AddSimpleConsole(options =>
+{
+    options.SingleLine = true;
+    options.ColorBehavior = LoggerColorBehavior.Disabled;
+}));
+ILogger logger = loggerFactory.CreateLogger("PackageSmokeTest");
 
 int passed = 0;
 var failures = new List<string>();
@@ -48,8 +59,9 @@ string packageVersion = typeof(MLKemParameters).Assembly
     .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
     .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "?";
 
-Console.WriteLine($"PostQuantum.MLKem {packageVersion} on {RuntimeInformation.FrameworkDescription} " +
-                  $"({RuntimeInformation.ProcessArchitecture}, AVX2={Avx2.IsSupported}, AOT={!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported})");
+logger.LogInformation("PostQuantum.MLKem {PackageVersion} on {Framework} ({Architecture}, AVX2={Avx2}, AOT={Aot})",
+    packageVersion, RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture,
+    Avx2.IsSupported, !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported);
 
 // 1. The package README quick start, verbatim ───────────────────────────────────────────────────
 Check("README quick start round-trips", () =>
@@ -196,13 +208,17 @@ Check("concurrent decapsulation on one key", () =>
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 foreach (string failure in failures)
 {
-    Console.WriteLine($"  FAIL  {failure}");
+    logger.LogError("  FAIL  {Check}", failure);
 }
 
-Console.WriteLine(failures.Count == 0
-    ? $"PASS  {passed} checks"
-    : $"FAILED  {failures.Count} of {passed + failures.Count} checks");
-return failures.Count == 0 ? 0 : 1;
+if (failures.Count == 0)
+{
+    logger.LogInformation("PASS  {Passed} checks", passed);
+    return 0;
+}
+
+logger.LogError("FAILED  {Failed} of {Total} checks", failures.Count, passed + failures.Count);
+return 1;
 
 static string Sha256Hex(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 

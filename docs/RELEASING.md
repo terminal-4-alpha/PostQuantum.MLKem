@@ -89,9 +89,10 @@ different SHA-256, because nuget.org adds its repository signature to every pack
 
 CI enforces two repository policies on every push and pull request (`linux-x64` job):
 
-- **Commit attribution.** Every commit's author must be terminal-4-alpha, and its committer either terminal-4-alpha
-  or GitHub itself. GitHub is the committer of merges and rebases done in the web UI, so those pass when the
-  merging account is terminal-4-alpha. The check prints only commit IDs.
+- **Commit attribution.** Every commit's author must be the terminal-4-alpha account, identified by its GitHub
+  no-reply address, under either its login (`terminal-4-alpha`, local commits) or its display name
+  (`Terminal 4 Alpha`, merges and squashes made in the web UI). The committer must be the same account or GitHub
+  itself, which commits web-UI merges. The check prints only commit IDs.
 - **Forbidden terms.** Tracked files and every commit's author, committer and message must not contain any term from
   the private `FORBIDDEN_TERMS` secret (for example personal names). Matches are reported by file name only. Without
   the secret the check is skipped with a warning, except on release tags, where it fails.
