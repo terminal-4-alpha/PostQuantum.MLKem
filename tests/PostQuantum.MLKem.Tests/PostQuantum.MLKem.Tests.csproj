@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <None Include="TestVectors\mlkem-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="TestVectors\acvp\**\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
