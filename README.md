@@ -13,7 +13,7 @@ overloads allocate nothing.
 | Package | `PostQuantum.MLKem` 1.0.0: `lib/net10.0`, `lib/net11.0`, XML docs, symbols (`.snupkg`) |
 | Speed | See [Performance](#performance) |
 | Platforms verified in CI | Linux x64, Linux ARM64, Windows x64; .NET 10 and .NET 11; Native AOT on Linux x64 |
-| Verification | 570 tests per runtime; all 240 official NIST ACVP vectors; byte-exact vectors from an independent implementation; interop with the OS implementations (Windows CNG, OpenSSL ≥ 3.5); a consumer smoke test of the packed package |
+| Verification | 574 tests per runtime; all 240 official NIST ACVP vectors; byte-exact vectors from an independent implementation; differential tests against BouncyCastle (3,300 key pairs per run); interop with the OS implementations (Windows CNG, OpenSSL ≥ 3.5); a consumer smoke test of the packed package |
 | License | [MIT](LICENSE) |
 
 > **Built-in type first.** Where `System.Security.Cryptography.MLKem.IsSupported` is true (Linux with OpenSSL 3.5 or
@@ -121,7 +121,8 @@ list kept as a repository secret. See [RELEASING.md](docs/RELEASING.md#repositor
 src/PostQuantum.MLKem/                         the library (the only shipped project)
   MLKem{Parameters,EncapsulationKey,DecapsulationKey,KeyPair,OneShot}.cs   public API
   Internal/                                    Keccak, field arithmetic, NTT, encoding, sampling, K-PKE, core
-tests/PostQuantum.MLKem.Tests/                 xUnit v3: vectors, spec oracle, exhaustive arithmetic, contracts
+tests/PostQuantum.MLKem.Tests/                 xUnit v3: NIST ACVP and kyber-py vectors, BouncyCastle differential tests,
+                                               spec oracle, exhaustive arithmetic, contracts
 tests/PackageSmokeTest/                        installs the packed .nupkg (deliberately outside the solution)
 samples/PostQuantum.MLKem.Samples.Encryption/  messages and files: ML-KEM → HKDF → AES-256-GCM, with a CLI
 samples/PostQuantum.MLKem.Sample/              minimal example, side by side with System.Security.Cryptography.MLKem
