@@ -34,13 +34,18 @@ The 32-byte shared secret is key material, not a data key: derive keys with HKDF
 byte[] aesKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, recipientSecret, 32, salt: null, info: "my-app/v1"u8.ToArray());
 ```
 
+ML-KEM never encrypts data itself. For complete message and file encryption (ML-KEM → HKDF → AES-256-GCM, with
+streaming, tamper detection and key files), see the
+[encryption sample](https://github.com/terminal-4-alpha/PostQuantum.MLKem/tree/main/samples/PostQuantum.MLKem.Samples.Encryption).
+
 ## Which API?
 
 | Need | Use |
 |---|---|
 | Repeated operations with the same key (servers, sessions) | `MLKemDecapsulationKey`, `MLKemEncapsulationKey` — validate and expand once, thread-safe |
 | One-off operations on raw bytes | `MLKemOneShot.GenerateKeyPair / Encapsulate / Decapsulate` (span-based, allocation-free) |
-| Persist a private key | `TryExportPrivateSeed` (64 B) → `ImportPrivateSeed`, or `ExportDecapsulationKey` → `ImportDecapsulationKey` |
+| Persist a private key (recommended: the 64-byte seed) | `TryExportPrivateSeed` or `MLKemKeyPair.ExportPrivateSeed` → `ImportPrivateSeed` or `MLKemOneShot.GenerateKeyPairFromSeed` |
+| Persist or exchange the encoded decapsulation key | `ExportDecapsulationKey` → `ImportDecapsulationKey` |
 | Vet a key pair received from elsewhere | `MLKemOneShot.IsConsistentKeyPair` (FIPS 203 §7.1) |
 
 ## Sizes (bytes)
@@ -56,7 +61,11 @@ byte[] aesKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, recipientSecret, 32, sa
 - **Invalid keys throw** `CryptographicException` (FIPS 203 §7.2/§7.3 checks). Wrong ciphertext *length* throws.
 - **A tampered ciphertext of the right length does not throw**: it yields an unrelated pseudorandom secret
   (implicit rejection). Authenticate whatever you derive from it (AEAD tag, MAC).
-- **Dispose decapsulation keys.** Secrets are wiped on `Dispose` (finalizer as a safety net).
+- **Dispose decapsulation keys and key pairs.** Secrets are wiped on `Dispose` (finalizer as a safety net). Keys are
+  only ever copied out, so a wipe can never happen under code that still uses a key. The copies you receive, and
+  `byte[]` results such as shared secrets, are yours to zero (`CryptographicOperations.ZeroMemory`).
+- **Seeds must be random.** `GenerateKeyPairFromSeed` and `ImportPrivateSeed` restore a key from a stored 64-byte seed
+  that came from key generation (FIPS 203 §3.3). Never derive a seed from a password or another low-entropy value.
 - ML-KEM provides confidentiality of the shared secret, not authentication of the peer: pair it with signatures,
   mTLS or a hybrid (X25519 + ML-KEM-768) handshake.
 - **Native AOT on x64:** AOT compiles for a baseline CPU by default, which disables the AVX2 fast path (results are

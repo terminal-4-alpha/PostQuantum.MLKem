@@ -2,7 +2,7 @@
 
 Every algorithm and normative requirement in FIPS 203 (August 13, 2024 edition, with the August 22, 2024 minor corrections), mapped to the code that
 implements it and the test that proves it. Test names refer to `tests/PostQuantum.MLKem.Tests`.
-"KAT" = byte-exact comparison with kyber-py, an independent implementation (30 vectors, see `TestVectors/`).
+"KAT" = byte-exact comparison with kyber-py, an independent implementation (30 vectors, each with implicit-rejection cases in both ciphertext regions; see `TestVectors/`).
 
 Status legend: ✅ implemented and tested · ⚠️ implemented, verification partial or platform-dependent · ❌ not done.
 
@@ -28,7 +28,7 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 | Alg. 15 — K-PKE.Decrypt | `Internal/KPke.Decrypt` | KATs: `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` | ✅ |
 | Alg. 16 — ML-KEM.KeyGen_internal | `MLKemCore.KeyGen` | `KeyGenInternal_ProducesIdenticalKeys`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate` | ✅ |
 | Alg. 17 — ML-KEM.Encaps_internal | `MLKemCore.Encaps` | `EncapsInternal_ProducesIdenticalCiphertextAndKey` | ✅ |
-| Alg. 18 — ML-KEM.Decaps_internal (implicit rejection) | `MLKemCore.Decaps`, `ConstantTimeSelect` | `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext`, `KeyObjects_*_MatchVectors` | ✅ |
+| Alg. 18 — ML-KEM.Decaps_internal (implicit rejection) | `MLKemCore.Decaps`, `ConstantTimeSelect` | `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` (tampering in u and in v; K̄ also recomputed as SHAKE256(z ‖ c′)), `Vectors_TamperBothCiphertextRegions`, `KeyObjects_*_MatchVectors` | ✅ |
 | Alg. 19 — ML-KEM.KeyGen | `MLKemDecapsulationKey.Generate`, `MLKemOneShot.GenerateKeyPair` | `RoundTrip_*`, package smoke test | ✅ |
 | Alg. 20 — ML-KEM.Encaps | `MLKemEncapsulationKey.Encapsulate`, `MLKemOneShot.Encapsulate` | `RoundTrip_*`, `KeyObjects_InteroperateWithStaticApi` | ✅ |
 | Alg. 21 — ML-KEM.Decaps | `MLKemDecapsulationKey.Decapsulate`, `MLKemOneShot.Decapsulate` | `RoundTrip_*`, KATs | ✅ |
@@ -48,11 +48,11 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 |---|---|---|---|
 | Randomness from an approved RBG, strength ≥ 128/192/256 bits | `RandomNumberGenerator.Fill` (OS CSPRNG) | Code review | ⚠️ Approval depends on the OS: Windows CNG and FIPS-mode OpenSSL use SP 800-90A DRBGs; a non-FIPS Linux kernel RNG is strong but not "approved" |
 | Input checking before Encaps/Decaps | §7.2/§7.3 checks (below) | see §7 rows | ✅ |
-| Destruction of intermediate values | Stack-only intermediates, `ZeroMemory` in `finally`; pinned long-lived secrets; `Dispose` + finalizers | `DisposalSafetyTests` (buffers zeroed; Dispose racing Decapsulate never yields a wrong secret), `Finalizer_WipesUndisposedKeyPair`; 0 B allocated per operation (benchmarks) | ⚠️ Best effort: JIT register spills can't be wiped from C# |
-| Exception 1 — seed (d, z) may be stored | `TryExportPrivateSeed`, `ImportPrivateSeed` | `Seed_RoundTrips_AndReproducesTheKey`, smoke test | ✅ |
+| Destruction of intermediate values | Stack-only intermediates (including Â∘ŝ in key generation), `ZeroMemory` in `finally`; pinned long-lived secrets, only ever copied out; `Dispose` + finalizers (which also mark the key disposed) | `DisposalSafetyTests` (Dispose racing Decapsulate never yields a wrong secret), `KeyLifecycleTests` (deferred wipe, wipe after failed operations, both finalizers), `Finalizer_WipesUndisposedKeyPair`; 0 B allocated per operation (benchmarks) | ⚠️ Best effort: JIT register spills can't be wiped from C# |
+| Exception 1 — seed (d, z) may be stored | One 64-byte seed format: `TryExportPrivateSeed`, `MLKemKeyPair.ExportPrivateSeed` → `ImportPrivateSeed`, `GenerateKeyPairFromSeed` | `Seed_RoundTrips_AndReproducesTheKey`, `PrivateSeed_RegeneratesTheSameKeys_InBothKeyTypes`, smoke test | ✅ |
 | Exception 2 — matrix Â may be stored | Cached in `MLKemEncapsulationKey` | All key-object tests | ✅ |
-| No floating-point arithmetic | Integer-only code | `Assembly_UsesNoFloatingPointTypes` (compiled assembly), source grep | ✅ |
-| Internal interfaces (§6, K-PKE) not exposed to applications | `internal` types, `InternalsVisibleTo` for tests only | `InternalAlgorithms_AreNotReachableByApplications`, `PublicSurface_IsExactlyTheDocumentedTypes` | ✅ |
+| No floating-point arithmetic | Integer-only code | `Assembly_UsesNoFloatingPointArithmetic`: signatures, fields and locals, plus an IL scan for float constants, conversions and calls (its detector is itself tested by `FloatingPointScanner_DetectsFloatsOnTheEvaluationStack`) | ✅ |
+| Internal interfaces (§6, K-PKE) not exposed to applications | K-PKE, `Encaps_internal`, `Decaps_internal` are `internal`. `KeyGen_internal` is reachable only as the §3.3 stored-seed expansion of one 64-byte seed. `InternalsVisibleTo` covers the test and benchmark projects, which is a convention and not a security boundary, because the assembly is not strong-named. | `InternalAlgorithms_AreNotReachableByApplications` (structural: no public parameter for d, z or m; encapsulation takes no input besides ek; exactly two seed entry points), `PublicSurface_IsExactlyTheDocumentedTypes` | ✅ |
 | Shared secret used directly or via an approved KDF (SP 800-108 / 56C) | Documented: HKDF (SP 800-56C) in README and sample | Sample + smoke test | ✅ (guidance) |
 
 ## Section 7 checks
@@ -61,7 +61,7 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 |---|---|---|---|
 | §7.1 key-pair check (ek check, dk check, pair-wise consistency) | `MLKemOneShot.IsConsistentKeyPair` | `KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches`, smoke test | ✅ (the optional seed-consistency check 1 is not exposed) |
 | §7.2 ek type check + modulus check | `MLKemCore.TryDecodeEncapsulationKey`; on import and on every stateless `Encapsulate` | `Encapsulate_RejectsKeyWithCoefficientOutOfRange`, `Encapsulate_RejectsWrongLengthKey`, `EncapsulationKeyImport_RejectsOutOfRangeCoefficient` | ✅ |
-| §7.3 dk type check + hash check | `MLKemCore.HasValidHash`; on import and on every stateless `Decapsulate` | `Decapsulate_RejectsDecapsulationKeyWithBadHash`, `ImportDecapsulationKey_RejectsBadHash` | ✅ (deliberately stricter: the embedded ek must also pass §7.2) |
+| §7.3 dk type check + hash check | `MLKemCore.HasValidHash`; on import and on every stateless `Decapsulate` | `Decapsulate_RejectsDecapsulationKeyWithBadHash`, `ImportDecapsulationKey_RejectsBadHash` | ✅ (`ImportDecapsulationKey` and `IsValidDecapsulationKey` are deliberately stricter and agree: the embedded ek must also pass §7.2; `IsValidDecapsulationKey_AgreesWithImport_OnABadEmbeddedEncapsulationKey`) |
 | §7.3 ciphertext type check on **every** execution | Length check in both Decapsulate paths | `Ciphertext_WrongLength_IsRejected_EveryCall`, `Decapsulate_RejectsWrongLengthCiphertext` | ✅ |
 | §6.3 — the implicit-reject flag is destroyed and never output | Local `bool` → mask, `ConstantTimeSelect` | `ConstantTimeSelect_PicksTheRightSource`; x64 assembly inspected (no branch on the flag) | ⚠️ The assembly check was manual and covered x64 .NET 11 only |
 

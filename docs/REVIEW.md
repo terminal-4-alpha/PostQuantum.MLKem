@@ -1,5 +1,11 @@
 # Security & performance review — ML-KEM (FIPS 203) for .NET 11, v1 → v2
 
+> **Historical document (superseded).** This is the v1 → v2 performance and hygiene review, kept for its
+> measurements and reasoning. Its test counts (243) and open items are out of date. Platform interop is now verified
+> in CI, and the `MLKemKeyPair` span caveat in residual risk 5 is fixed. For the current state, see
+> [CODE-REVIEW.md](CODE-REVIEW.md), [FIPS203-CONFORMANCE.md](FIPS203-CONFORMANCE.md) and
+> [VERIFICATION.md](VERIFICATION.md).
+
 **Verdict.** v1 was functionally correct but had real §3.3 hygiene gaps (secrets in GC-movable memory, no finalizer) and was 4–10× slower than necessary. v2 fixes every finding below, stays byte-identical to the independent implementation, and is now **4–10× faster with zero allocations per operation**. The remaining risks are inherent to managed code and are listed explicitly.
 
 **Method.**
