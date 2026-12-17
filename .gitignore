@@ -55,3 +55,13 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# ── PostQuantum.MLKem additions ──
+# Test results and IDE state
+TestResults/
+.vs/
+*.user
+# Benchmark output
+BenchmarkDotNet.Artifacts/
+# Private package cache of the consumer smoke test
+tests/PackageSmokeTest/.packages/

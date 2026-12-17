@@ -1,0 +1,242 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*'] # release tags only (v1.2.3, v1.2.3-rc.1); other v* names never reach the publish job
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: 'Also run the macOS (ARM64) job. Best effort: GitHub-hosted macOS capacity is often constrained.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run per PR / branch / tag: a newer push cancels the older, still-running run. Release (tag) runs are never
+# cancelled, and manual runs get their own group so they never cancel the push run of the same branch.
+concurrency:
+  group: ci-${{ github.event_name == 'workflow_dispatch' && 'manual-' || '' }}${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+# Third-party actions are pinned to full commit SHAs (tags can be moved); the comment names the release.
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # x64: AVX2 and scalar paths, Native AOT, the package that gets published.
+          - name: linux-x64
+            os: ubuntu-latest
+            aot: true
+            primary: true
+          # ARM64: the real scalar path (no AVX2), as on Apple silicon and ARM servers.
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            aot: false
+            primary: false
+          # Windows: PowerShell script, CNG SHA-3 and CNG ML-KEM interop tests.
+          - name: windows-x64
+            os: windows-latest
+            aot: false
+            primary: false
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 — v6+ is required: SHA-256 object format
+        with:
+          fetch-depth: 0 # full history: the guards check every commit, the release gate needs origin/main
+          persist-credentials: false
+
+      - name: Guard — every commit is attributed to terminal-4-alpha
+        if: matrix.primary
+        shell: bash
+        env:
+          # For pull requests, check the PR head's history (the checked-out ref is GitHub's synthetic merge commit).
+          TIP: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          owner='terminal-4-alpha'
+          owner_email='+terminal-4-alpha@users.noreply.github.com'
+          bad=0
+          # Author: always the owner. Committer: the owner, or GitHub itself (web-UI merges and edits).
+          # Only commit IDs are printed, never the offending names or addresses.
+          while IFS=$'\t' read -r sha an ae cn ce; do
+            author_ok=false; committer_ok=false
+            [[ "$an" == "$owner" && "$ae" == *"$owner_email" ]] && author_ok=true
+            [[ "$cn" == "$owner" && "$ce" == *"$owner_email" ]] && committer_ok=true
+            [[ "$cn" == "GitHub" && "$ce" == "noreply@github.com" ]] && committer_ok=true
+            if [[ "$author_ok" != true || "$committer_ok" != true ]]; then
+              echo "::error::Commit $sha is not attributed to $owner (author ok: $author_ok, committer ok: $committer_ok)."
+              bad=1
+            fi
+          done < <(git log --format='%H%x09%an%x09%ae%x09%cn%x09%ce' "$TIP")
+          exit $bad
+
+      - name: Guard — forbidden terms in files and commit metadata
+        if: matrix.primary
+        shell: bash
+        env:
+          # Newline-separated, case-insensitive terms (e.g. personal names) that must never appear in the repository.
+          # Kept in a repository secret so the terms never live in the code; exposed to this step only.
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FORBIDDEN_TERMS" ]]; then
+            if [[ "$IS_RELEASE" == "true" ]]; then
+              echo "::error::The FORBIDDEN_TERMS secret is not set: a release cannot be verified without it."; exit 1
+            fi
+            echo "::warning::The FORBIDDEN_TERMS secret is not set (or not available to this run): term guard skipped."
+            exit 0
+          fi
+          terms="$RUNNER_TEMP/forbidden-terms.txt"
+          printf '%s\n' "$FORBIDDEN_TERMS" | sed '/^[[:space:]]*$/d' > "$terms"
+          status=0
+          # Tracked files (names only: the matched text is never printed).
+          if hits=$(git grep -I -i -l -F -f "$terms" -- .); then
+            echo "::error::Forbidden term found in tracked files:"; echo "$hits"; status=1
+          fi
+          # Every reachable commit: author, committer and message.
+          if git log --all --format='%an%n%ae%n%cn%n%ce%n%B' | grep -q -i -F -f "$terms"; then
+            echo "::error::Forbidden term found in commit metadata (author, committer or message)."; status=1
+          fi
+          rm -f "$terms"
+          exit $status
+
+      - name: Release gate — tag format, tag on main, version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not a release tag (expected v<major>.<minor>.<patch>[-prerelease])."; exit 1
+          fi
+          # fetch-depth: 0 already fetched every branch, so origin/main is the current main.
+          git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null || { echo "::error::origin/main not fetched."; exit 1; }
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag '$TAG' points to a commit that is not on main: only commits on main are released."; exit 1
+          fi
+          echo "RELEASE_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Build, test, pack, smoke-test, sample (bash)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          AOT: ${{ matrix.aot }}
+        run: |
+          set -euo pipefail
+          args=()
+          [[ "$AOT" == "true" ]] && args+=(--aot)
+          [[ -n "${RELEASE_VERSION:-}" ]] && args+=(--version "$RELEASE_VERSION")
+          bash ./build.sh ${args[@]+"${args[@]}"}
+
+      - name: Build, test, pack, smoke-test, sample (PowerShell)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_VERSION) { ./build.ps1 -Version $env:RELEASE_VERSION } else { ./build.ps1 }
+
+      - name: Upload package
+        if: matrix.primary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-packages
+          path: artifacts/packages/*
+          if-no-files-found: error
+
+  macos:
+    # Manual only (Actions → ci → Run workflow → tick "macos"): hosted macOS ARM64 runners are capacity-constrained
+    # and were never acquired in automatic runs, which turned every PR red for reasons unrelated to the code.
+    # ARM64 coverage for every PR comes from the linux-arm64 job above. Runs build.sh with the stock bash 3.2.
+    name: macos-arm64 (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.macos
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build, test, pack, smoke-test, sample (stock /bin/bash)
+        run: /bin/bash --version | head -n1 && /bin/bash ./build.sh
+
+  publish:
+    # Release tags pushed to a commit on main only (the build job's release gate enforces both). Credentials come
+    # from NuGet Trusted Publishing: a short-lived (1 h), single-use API key issued for this workflow via OIDC —
+    # no long-lived NuGet secret exists. The `release` environment should require a reviewer and allow only v* tags.
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write      # OIDC: NuGet Trusted Publishing and build-provenance attestation
+      attestations: write  # build-provenance attestation of the published packages
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-packages
+          path: packages
+
+      - name: Verify the package matches the tag
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          expected="packages/PostQuantum.MLKem.${version}.nupkg"
+          mapfile -t found < <(ls packages/*.nupkg)
+          if [[ "${#found[@]}" -ne 1 || "${found[0]}" != "$expected" ]]; then
+            echo "::error::Expected exactly $expected, found: ${found[*]}"; exit 1
+          fi
+          [[ -f "packages/PostQuantum.MLKem.${version}.snupkg" ]] || { echo "::error::Symbols package missing."; exit 1; }
+          sha256sum packages/*
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'packages/*.nupkg'
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Require the nuget.org account name
+        shell: bash
+        env:
+          NUGET_USER: ${{ secrets.NUGET_USER }}
+        run: |
+          if [[ -z "$NUGET_USER" ]]; then
+            echo "::error::Set the NUGET_USER secret (the nuget.org profile name that owns the Trusted Publishing policy)."; exit 1
+          fi
+
+      - name: NuGet login (OIDC → short-lived API key)
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to nuget.org
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        # No --skip-duplicate: re-publishing an existing version must fail loudly, never pass as a silent no-op.
+        run: dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json

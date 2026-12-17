@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PostQuantum.MLKem/PostQuantum.MLKem.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PostQuantum.MLKem.Tests/PostQuantum.MLKem.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/PostQuantum.MLKem.Benchmarks/PostQuantum.MLKem.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/PostQuantum.MLKem.Sample/PostQuantum.MLKem.Sample.csproj" />
+    <Project Path="samples/PostQuantum.MLKem.Samples.Encryption/PostQuantum.MLKem.Samples.Encryption.csproj" />
+  </Folder>
+</Solution>

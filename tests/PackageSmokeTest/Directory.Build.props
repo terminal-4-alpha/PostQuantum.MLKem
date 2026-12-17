@@ -1,0 +1,3 @@
+<Project>
+  <!-- Deliberately empty: this project must behave like an external consumer, not inherit repo settings. -->
+</Project>
