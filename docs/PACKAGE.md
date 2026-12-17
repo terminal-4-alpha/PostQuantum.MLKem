@@ -121,6 +121,10 @@ secret, for example when an AEAD such as AES-GCM rejects the tag.
   `CryptographicOperations.ZeroMemory`.
 - **No peer authentication.** ML-KEM keeps the shared secret confidential but does not prove who is on the other
   side: add signatures or mTLS. For transport security, also consider a hybrid key exchange (X25519 + ML-KEM-768).
+- **Imported decapsulation keys are exported canonically.** FIPS 203 does not check the secret part ŝ of an encoded
+  decapsulation key. A coefficient encoded as q or more is reduced modulo q, so the key works exactly like its
+  canonical form, and `ExportDecapsulationKey` writes that canonical form: it can differ from the bytes you imported.
+  Keys this library or any FIPS 203 implementation generates are always canonical.
 - **Native AOT on x64:** AOT compiles for a baseline CPU by default, which disables the AVX2 fast path (results are
   identical, just slower). If your servers are Haswell (2013) or newer, add
   `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>` to the app's project file.

@@ -23,6 +23,8 @@ The first release, planned as 1.0.0.
   AES-256-GCM, streaming in authenticated chunks, tamper-detection scenarios, `keygen`/`encrypt`/`decrypt` CLI.
 - Output policy, enforced by the build: the library never logs; nothing in the repository uses `Console`; the
   samples and the smoke test log through `Microsoft.Extensions.Logging` ([docs/LOGGING.md](docs/LOGGING.md)).
+- Verification: all 240 NIST ACVP vectors, differential tests against BouncyCastle, and deterministic fuzzing of every
+  parser run in the test suite; CI hardened (attribution guard, CodeQL pinned and building C# for real).
 - One-command build/verify/pack scripts (`build.sh`, written for bash 3.2 or later; `build.ps1`), consumer smoke test against the packed
   `.nupkg`, CI on Linux x64/ARM64 and Windows.
 - Release pipeline: tag-driven, main-only, version taken from the tag, NuGet Trusted Publishing behind a protected

@@ -1,9 +1,28 @@
 # Verification report — PostQuantum.MLKem 1.0.0 release candidate
 
-**Date:** 2026-12-17. **Scope:** the `feature/mlkem-1.0.0` branch after the fixes from the
-[independent review of PR #1](reviews/2026-12-17-pr-1-independent-review.md), before the first release.
+**Date:** 2026-12-17. **Scope:** two runs. The latest covers the remediation of the
+[audit of `main`](reviews/2026-12-17-audit-of-main.md) (PRs #2–#8). The earlier one covers the `feature/mlkem-1.0.0`
+branch after the fixes from the [independent review of PR #1](reviews/2026-12-17-pr-1-independent-review.md).
 
-## Local verification
+## Latest local verification (after the audit remediation)
+
+**Environment:** Linux x64 (Intel Xeon at 2.1 GHz, AVX2 and AVX-512), .NET SDK 11.0.101, runtimes .NET 10.0.16 and
+11.0.1. **Procedure:** `./build.sh --aot` on the tip of the remediation branches (exit code 0, 52 seconds), plus
+`actionlint` on both workflows.
+
+| # | Stage | Result |
+|---|---|---|
+| 1 | Build, all projects, warnings as errors, including the banned-API analyzer (no `Console`, no logging in the library) | ✅ 0 warnings, 0 errors |
+| 2 | Unit tests, net10.0 + net11.0 | ✅ 583 passed per runtime, 9 skipped per runtime (interop with `System.Security.Cryptography.MLKem`, which needs OpenSSL ≥ 3.5) |
+| 3 | …of which NIST ACVP vectors | ✅ 240 cases, plus the key-object decapsulation path (30) and a case-count check |
+| 4 | …of which differential tests against BouncyCastle 2.7.0 | ✅ 1,000 fixed and 100 random seeds per parameter set |
+| 5 | …of which parser fuzzing | ✅ 45,000 inputs per runtime |
+| 6 | Unit tests with AVX2 disabled (scalar path) | ✅ 580 passed per runtime, 12 skipped (the 9 interop tests plus 3 AVX2-only tests) |
+| 7 | Encryption sample, every scenario, net10.0 + net11.0 | ✅ all scenarios, output through `ILogger` |
+| 8 | Consumer smoke test, 44 checks: .NET 10, .NET 11, Native AOT baseline (AVX2=False) and x86-64-v3 (AVX2=True) | ✅ 44/44 each |
+| 9 | `actionlint` on `ci.yml` and `codeql.yml` | ✅ no findings |
+
+## Release-candidate verification (before the audit)
 
 **Environment:** Linux x64 (Intel Xeon at 2.1 GHz, AVX2 and AVX-512), .NET SDK 11.0.101, runtimes .NET 10.0.16 and
 11.0.1, PowerShell 7.6.11.

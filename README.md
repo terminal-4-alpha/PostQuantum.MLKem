@@ -13,7 +13,7 @@ overloads allocate nothing.
 | Package | `PostQuantum.MLKem` 1.0.0: `lib/net10.0`, `lib/net11.0`, XML docs, symbols (`.snupkg`) |
 | Speed | See [Performance](#performance) |
 | Platforms verified in CI | Linux x64, Linux ARM64, Windows x64; .NET 10 and .NET 11; Native AOT on Linux x64 |
-| Verification | 589 tests per runtime; all 240 official NIST ACVP vectors; byte-exact vectors from an independent implementation; differential tests against BouncyCastle (3,300 key pairs per run); 45,000 fuzzed inputs to every parser; interop with the OS implementations (Windows CNG, OpenSSL ≥ 3.5); a consumer smoke test of the packed package |
+| Verification | 592 tests per runtime; all 240 official NIST ACVP vectors; byte-exact vectors from an independent implementation; differential tests against BouncyCastle (3,300 key pairs per run); 45,000 fuzzed inputs to every parser; interop with the OS implementations (Windows CNG, OpenSSL ≥ 3.5); a consumer smoke test of the packed package |
 | License | [MIT](LICENSE) |
 
 > **Built-in type first.** Where `System.Security.Cryptography.MLKem.IsSupported` is true (Linux with OpenSSL 3.5 or
@@ -23,6 +23,9 @@ overloads allocate nothing.
 > yet verified in CI), and for testing and interoperability.
 
 ## Install
+
+`PostQuantum.MLKem` is published by terminal-4-alpha. It is not affiliated with other packages whose IDs start
+with `PostQuantum.`.
 
 **Version 1.0.0 is not on nuget.org yet.** Until it is, build a local package with a pre-release suffix, so it can
 never be confused with the official 1.0.0 in your NuGet cache, and add it from a local folder:

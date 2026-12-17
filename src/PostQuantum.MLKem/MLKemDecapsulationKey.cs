@@ -130,8 +130,16 @@ public sealed class MLKemDecapsulationKey : IDisposable
     /// Imports an encoded decapsulation key and runs the FIPS 203 §7.3 checks once.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Deliberately stricter than §7.3: the embedded encapsulation key must also pass the §7.2 modulus check.
     /// Honestly generated keys always do; rejecting the rest keeps <see cref="EncapsulationKey"/> usable for encapsulation.
+    /// </para>
+    /// <para>
+    /// FIPS 203 does not check the secret vector ŝ. A coefficient encoded as a 12-bit value of q or more is reduced
+    /// modulo q, as ByteDecode₁₂ specifies, so the key behaves exactly like its canonical form, and
+    /// <see cref="ExportDecapsulationKey(Span{byte})"/> writes that canonical form, which can differ from the
+    /// imported bytes.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     /// <exception cref="CryptographicException">The key fails the type, hash or embedded modulus check.</exception>
@@ -195,6 +203,10 @@ public sealed class MLKemDecapsulationKey : IDisposable
     }
 
     /// <summary>Writes the encoded decapsulation key (768·k + 96 bytes): ByteEncode12(ŝ) ‖ ek ‖ H(ek) ‖ z.</summary>
+    /// <remarks>
+    /// ŝ is always written in canonical form (every coefficient below q). For a key imported from an encoding with a
+    /// non-canonical ŝ, the output therefore differs from the imported bytes; both encode the same key.
+    /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="destination"/> is not exactly
     /// <see cref="MLKemParameters.DecapsulationKeySize"/> bytes long.</exception>
     /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
