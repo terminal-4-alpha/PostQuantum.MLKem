@@ -10,5 +10,6 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/PostQuantum.MLKem.Sample/PostQuantum.MLKem.Sample.csproj" />
+    <Project Path="samples/PostQuantum.MLKem.Samples.Encryption/PostQuantum.MLKem.Samples.Encryption.csproj" />
   </Folder>
 </Solution>
