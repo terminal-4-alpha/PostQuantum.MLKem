@@ -182,6 +182,76 @@ public sealed class KeyObjectTests
         }
     }
 
+    /// <summary>
+    /// FIPS 203 §7.3 does not check ŝ, so a decapsulation key whose ŝ encodes a coefficient as c + q (still 12 bits) is
+    /// valid. It behaves exactly like the canonical key, and export re-encodes ŝ canonically (audit finding F-09).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ParameterSets))]
+    public void ImportDecapsulationKey_NonCanonicalSecretVector_BehavesIdentically_AndExportsCanonically(string name)
+    {
+        MLKemParameters p = Resolve(name);
+        using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
+        byte[] canonical = pair.ExportDecapsulationKey();
+
+        // ŝ is the first 384·k bytes: 256·k 12-bit coefficients. Re-encode one with c < 4096 − q as c + q.
+        int index = Enumerable.Range(0, 256 * p.K).First(i => Coefficient(canonical, i) < 4096 - 3329);
+        byte[] nonCanonical = (byte[])canonical.Clone();
+        SetCoefficient(nonCanonical, index, Coefficient(canonical, index) + 3329);
+        Assert.NotEqual(canonical, nonCanonical);
+
+        Assert.True(MLKemOneShot.IsValidDecapsulationKey(p, nonCanonical));
+        using var imported = MLKemDecapsulationKey.ImportDecapsulationKey(p, nonCanonical);
+        Assert.Equal(canonical, ExportDecapsulationKey(imported));
+
+        byte[] ciphertext = new byte[p.CiphertextSize];
+        byte[] expected = new byte[p.SharedSecretSize];
+        MLKemOneShot.Encapsulate(p, pair.EncapsulationKey.Span, ciphertext, expected);
+        byte[] tampered = (byte[])ciphertext.Clone();
+        tampered[0] ^= 1;
+
+        foreach (byte[] c in new[] { ciphertext, tampered })
+        {
+            byte[] fromCanonical = new byte[p.SharedSecretSize];
+            byte[] fromNonCanonical = new byte[p.SharedSecretSize];
+            MLKemOneShot.Decapsulate(p, canonical, c, fromCanonical);
+            MLKemOneShot.Decapsulate(p, nonCanonical, c, fromNonCanonical);
+            Assert.Equal(fromCanonical, fromNonCanonical);
+            Assert.Equal(fromCanonical, imported.Decapsulate(c));
+        }
+
+        static byte[] ExportDecapsulationKey(MLKemDecapsulationKey key)
+        {
+            byte[] dk = new byte[key.Parameters.DecapsulationKeySize];
+            key.ExportDecapsulationKey(dk);
+            return dk;
+        }
+    }
+
+    // ByteEncode12 packs two coefficients into three bytes, little-endian.
+    private static int Coefficient(byte[] encoded, int i)
+    {
+        int b = 3 * (i / 2);
+        return i % 2 == 0
+            ? encoded[b] | ((encoded[b + 1] & 0x0F) << 8)
+            : (encoded[b + 1] >> 4) | (encoded[b + 2] << 4);
+    }
+
+    private static void SetCoefficient(byte[] encoded, int i, int value)
+    {
+        int b = 3 * (i / 2);
+        if (i % 2 == 0)
+        {
+            encoded[b] = (byte)value;
+            encoded[b + 1] = (byte)((encoded[b + 1] & 0xF0) | (value >> 8));
+        }
+        else
+        {
+            encoded[b + 1] = (byte)((encoded[b + 1] & 0x0F) | ((value & 0x0F) << 4));
+            encoded[b + 2] = (byte)(value >> 4);
+        }
+    }
+
     private static MLKemParameters Resolve(string name) => name switch
     {
         "ML-KEM-512" => MLKemParameters.MLKem512,

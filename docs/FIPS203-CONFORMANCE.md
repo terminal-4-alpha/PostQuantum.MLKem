@@ -17,7 +17,9 @@ partial or platform-dependent · ❌ not done.
 | Â, ŝ, t̂ | The public matrix, the secret vector and the public vector, in the NTT domain |
 | Implicit rejection | On a modified ciphertext, decapsulation returns the pseudorandom value J(z ‖ c) instead of failing (§6.3) |
 | KAT | Known-answer test: a byte-exact comparison with [kyber-py](https://github.com/GiacomoPope/kyber-py) 1.2.0, an independent implementation (30 vectors in `TestVectors/`, each with implicit-rejection cases in u and in v) |
-| ACVP | NIST's Automated Cryptographic Validation Protocol, which publishes the official test vectors |
+| ACVP | NIST's Automated Cryptographic Validation Protocol, which publishes the official test vectors; all 240 ML-KEM cases run in `AcvpVectorTests` (provenance in `TestVectors/acvp/README.md`) |
+| Differential | `BouncyCastleDifferentialTests`: for 1,000 fixed and 100 random seeds per parameter set, BouncyCastle 2.7.0 (test-only dependency) must derive identical keys, decapsulate our ciphertexts and we theirs, and return the same implicit-rejection key for a tampered ciphertext |
+| Fuzzing | `ParserFuzzTests`: 45,000 deterministic random and mutated inputs at exact, off-by-one and random lengths to every parser (ek and dk import and validation, one-shot decapsulation, ciphertexts, seeds); only `CryptographicException` (or `ArgumentException` for a wrong seed length) may be thrown, and validation must agree with import |
 | CMVP | NIST's Cryptographic Module Validation Program (FIPS 140-3 validation) |
 | KyberSlash | A class of timing leaks from secret-dependent division in Kyber implementations, avoided here by `Field.DivQ` |
 
@@ -41,9 +43,9 @@ partial or platform-dependent · ❌ not done.
 | Alg. 13 — K-PKE.KeyGen | `Internal/KPke.KeyGen` | KATs: `KeyGenInternal_ProducesIdenticalKeys` | ✅ |
 | Alg. 14 — K-PKE.Encrypt | `Internal/KPke.Encrypt` | KATs: `EncapsInternal_ProducesIdenticalCiphertextAndKey` | ✅ |
 | Alg. 15 — K-PKE.Decrypt | `Internal/KPke.Decrypt` | KATs: `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` | ✅ |
-| Alg. 16 — ML-KEM.KeyGen_internal | `MLKemCore.KeyGen` | `KeyGenInternal_ProducesIdenticalKeys`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate` | ✅ |
-| Alg. 17 — ML-KEM.Encaps_internal | `MLKemCore.Encaps` | `EncapsInternal_ProducesIdenticalCiphertextAndKey` | ✅ |
-| Alg. 18 — ML-KEM.Decaps_internal (implicit rejection) | `MLKemCore.Decaps`, `ConstantTimeSelect` | `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` (tampering in u and in v; K̄ also recomputed as SHAKE256(z ‖ c′)), `Vectors_TamperBothCiphertextRegions`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate`, `KeyObjects_ImportedDecapsulationKey_MatchesVectors` | ✅ |
+| Alg. 16 — ML-KEM.KeyGen_internal | `MLKemCore.KeyGen` | ACVP: `KeyGen_FromSeed_MatchesNist` (75 cases); `KeyGenInternal_ProducesIdenticalKeys`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate` | ✅ |
+| Alg. 17 — ML-KEM.Encaps_internal | `MLKemCore.Encaps` | ACVP: `Encapsulation_Deterministic_MatchesNist` (75 cases); `EncapsInternal_ProducesIdenticalCiphertextAndKey` | ✅ |
+| Alg. 18 — ML-KEM.Decaps_internal (implicit rejection) | `MLKemCore.Decaps`, `ConstantTimeSelect` | ACVP: `Decapsulation_MatchesNist`, `Decapsulation_WithKeyObject_MatchesNist` (30 cases each, including modified ciphertexts); `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` (tampering in u and in v; K̄ also recomputed as SHAKE256(z ‖ c′)), `Vectors_TamperBothCiphertextRegions`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate`, `KeyObjects_ImportedDecapsulationKey_MatchesVectors` | ✅ |
 | Alg. 19 — ML-KEM.KeyGen | `MLKemDecapsulationKey.Generate`, `MLKemOneShot.GenerateKeyPair` | `RoundTrip_*`, package smoke test | ✅ |
 | Alg. 20 — ML-KEM.Encaps | `MLKemEncapsulationKey.Encapsulate`, `MLKemOneShot.Encapsulate` | `RoundTrip_*`, `KeyObjects_InteroperateWithStaticApi` | ✅ |
 | Alg. 21 — ML-KEM.Decaps | `MLKemDecapsulationKey.Decapsulate`, `MLKemOneShot.Decapsulate` | `RoundTrip_*`, KATs | ✅ |
@@ -75,8 +77,8 @@ partial or platform-dependent · ❌ not done.
 | Requirement | Implementation | Verified by | Status |
 |---|---|---|---|
 | §7.1 key-pair check (ek check, dk check, pair-wise consistency) | `MLKemOneShot.IsConsistentKeyPair` | `KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches`, smoke test | ✅ (the optional seed-consistency check 1 is not exposed) |
-| §7.2 ek type check + modulus check | `MLKemCore.TryDecodeEncapsulationKey`; on import and on every one-shot `MLKemOneShot.Encapsulate` | `Encapsulate_RejectsKeyWithCoefficientOutOfRange`, `Encapsulate_RejectsWrongLengthKey`, `EncapsulationKeyImport_RejectsOutOfRangeCoefficient` | ✅ |
-| §7.3 dk type check + hash check | `MLKemCore.HasValidHash`; on import and on every one-shot `MLKemOneShot.Decapsulate` | `Decapsulate_RejectsDecapsulationKeyWithBadHash`, `ImportDecapsulationKey_RejectsBadHash` | ✅ (`ImportDecapsulationKey` and `IsValidDecapsulationKey` are deliberately stricter and agree: the embedded ek must also pass §7.2; `IsValidDecapsulationKey_AgreesWithImport_OnABadEmbeddedEncapsulationKey`) |
+| §7.2 ek type check + modulus check | `MLKemCore.TryDecodeEncapsulationKey`; on import and on every one-shot `MLKemOneShot.Encapsulate` | ACVP: `EncapsulationKeyCheck_MatchesNist` (30 cases); `Encapsulate_RejectsKeyWithCoefficientOutOfRange`, `Encapsulate_RejectsWrongLengthKey`, `EncapsulationKeyImport_RejectsOutOfRangeCoefficient` | ✅ |
+| §7.3 dk type check + hash check | `MLKemCore.HasValidHash`; on import and on every one-shot `MLKemOneShot.Decapsulate` | ACVP: `DecapsulationKeyCheck_MatchesNist` (30 cases, through `IsValidDecapsulationKey`, the one-shot `Decapsulate` and `ImportDecapsulationKey`); `Decapsulate_RejectsDecapsulationKeyWithBadHash`, `ImportDecapsulationKey_RejectsBadHash` | ✅ (`ImportDecapsulationKey` and `IsValidDecapsulationKey` are deliberately stricter and agree: the embedded ek must also pass §7.2; `IsValidDecapsulationKey_AgreesWithImport_OnABadEmbeddedEncapsulationKey`. §7.3 does not check ŝ: a non-canonical ŝ is reduced mod q and exported canonically; `ImportDecapsulationKey_NonCanonicalSecretVector_BehavesIdentically_AndExportsCanonically`) |
 | §7.3 ciphertext type check on **every** execution | Length check in both Decapsulate paths | `Ciphertext_WrongLength_IsRejected_EveryCall`, `Decapsulate_RejectsWrongLengthCiphertext` | ✅ |
 | §6.3 — the implicit-reject flag is destroyed and never output | Local `bool` → mask, `ConstantTimeSelect` | `ConstantTimeSelect_PicksTheRightSource`; x64 assembly inspected (no branch on the flag) | ⚠️ The assembly check was manual and covered x64 .NET 11 only |
 
@@ -84,7 +86,6 @@ partial or platform-dependent · ❌ not done.
 
 | Gap | Impact | Next action |
 |---|---|---|
-| NIST ACVP official vectors not run | Correctness rests on an independent implementation, literal transcriptions of the specification and the Appendix A tables, not on NIST's own vectors | Import the ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` vector files and run them |
 | Constant-time behaviour checked only once, manually | The x64 .NET 11 JIT output was inspected; .NET 10, ARM64, tiered (unoptimized) code and future JIT versions were not. Regressions would go unnoticed. | Add a statistical timing-leak test (dudect-style) and a `DOTNET_JitDisasm` check in CI |
 | Register spills | The JIT may copy secrets to registers or stack slots that the explicit wipes cannot reach | None possible in managed code; limit exposure with OS controls (no core dumps, encrypted swap) |
 | Physical side channels (power, electromagnetic) | No masking or other countermeasures | Out of scope for server workloads; use hardware-protected modules where this matters |
