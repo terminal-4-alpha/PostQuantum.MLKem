@@ -64,7 +64,7 @@ It is required for release tags (see [RELEASING.md](RELEASING.md)).
 | Item | Why | Covered by |
 |---|---|---|
 | macOS (ARM64) | Hosted macOS runners were never acquired in automatic runs (GitHub capacity) | Manual run: Actions → ci → Run workflow → tick "macos" |
-| NIST ACVP vectors, automated timing test | Not done yet | [Known gaps](FIPS203-CONFORMANCE.md#known-gaps) |
+| Automated timing test | Not done yet | [Known gaps](FIPS203-CONFORMANCE.md#known-gaps) |
 | Platform interop on ARM64 | The ARM64 runner has OpenSSL 3.0 | Interop passes on Linux x64 and Windows |
 | PowerShell 7.7.1 | Crashed at startup in the verification environment (a policy-settings bug, before any script line ran) | Script verified with 7.6.11 |
 | bash 3.2 (stock macOS) | Not available in the verification environment | The construct that failed on bash < 4.4 is gone; the manual macOS CI job runs `build.sh` with `/bin/bash` |
