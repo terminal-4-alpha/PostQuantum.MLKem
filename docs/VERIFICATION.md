@@ -30,14 +30,20 @@ lib/net11.0/PostQuantum.MLKem.dll + .xml
 PostQuantum.MLKem.1.0.0.snupkg → lib/net10.0/*.pdb, lib/net11.0/*.pdb
 ```
 
-## Continuous integration (GitHub Actions) — run on 22ec49a, before the review fixes
+## Continuous integration (GitHub Actions)
+
+Run 50030913403 on `d8a38dd`, the review fixes before this report was updated.
 
 | Job | Runner | Result |
 |---|---|---|
-| linux-x64 | `ubuntu-latest` = Ubuntu 26.04 (`build.sh --aot`) | ✅ **512/512 tests, 0 skipped**: OpenSSL ≥ 3.5 provides ML-KEM, so the interop tests against `System.Security.Cryptography.MLKem` ran and passed. Scalar run 506 passed (6 AVX2-only skipped). Smoke test 41/41 on .NET 10, .NET 11 and Native AOT. |
-| windows-x64 | `windows-latest` (`build.ps1`) | ✅ **512/512 tests, 0 skipped**: interop against Windows CNG ML-KEM passed. Scalar run 506 passed. Smoke test 41/41 on both runtimes. |
-| linux-arm64 | `ubuntu-24.04-arm` (real ARM64, scalar path) | ✅ 488 passed, 0 failed, 24 skipped (18 interop: OpenSSL 3.0 on that image; 6 AVX2-only). Smoke test 41/41 on both runtimes. |
-| macos-arm64 | `macos-latest` (manual only) | Hosted macOS runners were never acquired in automatic runs ("job was not acquired by Runner of type hosted even after multiple attempts"), so the job is opt-in via Run workflow. |
+| linux-x64 | `ubuntu-latest` = Ubuntu 26.04 (`build.sh --aot`) | ✅ **598/598 tests, 0 skipped**. OpenSSL ≥ 3.5 provides ML-KEM, so the interop tests against `System.Security.Cryptography.MLKem` ran and passed. Scalar run: 592 passed (6 AVX2-only skipped). Encryption sample: all scenarios on both runtimes. Smoke test 44/44 on .NET 10, .NET 11 and Native AOT. Identity guard: every commit attributed to terminal-4-alpha. |
+| windows-x64 | `windows-latest` (`build.ps1`) | ✅ **598/598 tests, 0 skipped**, including interop against Windows CNG ML-KEM. Scalar run: 592 passed. Sample: all scenarios. Smoke test 44/44 on both runtimes. |
+| linux-arm64 | `ubuntu-24.04-arm` (real ARM64, scalar path) | ✅ 574 passed, 0 failed, 24 skipped (18 interop, because that image has OpenSSL 3.0; 6 AVX2-only). Sample: all scenarios. Smoke test 44/44 on both runtimes. |
+| macos-arm64 | `macos-latest` (manual only) | Not run: opt-in through Run workflow, because hosted macOS capacity is unreliable. |
+| publish | release tags on `main` only | Not run (no tag). |
+
+The forbidden-terms guard reported that the `FORBIDDEN_TERMS` secret is not set, so it was skipped with a warning.
+It is required for release tags (see `docs/RELEASING.md`).
 
 ## What the 44 consumer checks cover
 
