@@ -13,7 +13,7 @@ overloads allocate nothing.
 | Package | `PostQuantum.MLKem` 1.0.0: `lib/net10.0`, `lib/net11.0`, XML docs, symbols (`.snupkg`) |
 | Speed | See [Performance](#performance) |
 | Platforms verified in CI | Linux x64, Linux ARM64, Windows x64; .NET 10 and .NET 11; Native AOT on Linux x64 |
-| Verification | 299 tests per runtime; byte-exact vectors from an independent implementation; interop with the OS implementations (Windows CNG, OpenSSL ≥ 3.5); a consumer smoke test of the packed package |
+| Verification | 570 tests per runtime; all 240 official NIST ACVP vectors; byte-exact vectors from an independent implementation; interop with the OS implementations (Windows CNG, OpenSSL ≥ 3.5); a consumer smoke test of the packed package |
 | License | [MIT](LICENSE) |
 
 > **Built-in type first.** Where `System.Security.Cryptography.MLKem.IsSupported` is true (Linux with OpenSSL 3.5 or
@@ -183,5 +183,5 @@ targets a newer CPU baseline (see the [package guide](docs/PACKAGE.md#behaviour-
   cryptanalysis and implementation flaws.
 - **Sizes.** Encapsulation keys and ciphertexts are large (1184 and 1088 bytes at ML-KEM-768), which matters for
   tokens, headers and cookies.
-- **Open items.** Official NIST ACVP vectors, an automated timing test, macOS CI coverage and an independent human
-  cryptographic review are not done yet; see [Known gaps](docs/FIPS203-CONFORMANCE.md#known-gaps).
+- **Open items.** An automated timing test, macOS CI coverage and an independent human cryptographic review are not
+  done yet; see [Known gaps](docs/FIPS203-CONFORMANCE.md#known-gaps).
