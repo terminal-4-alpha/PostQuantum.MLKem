@@ -52,20 +52,25 @@ internal static class Sampling
     public static void SampleCbd(ReadOnlySpan<byte> seed, byte nonce, int eta, Span<short> f)
     {
         Span<byte> buffer = stackalloc byte[64 * 3];
-        Span<byte> prf = buffer[..(64 * eta)];
-        ReadOnlySpan<byte> nonceBytes = [nonce];
-        KeccakSponge.Shake256(seed[..32], nonceBytes, prf);
-
-        if (eta == 2)
+        try
         {
-            Cbd2(prf, f);
-        }
-        else
-        {
-            Cbd3(prf, f);
-        }
+            Span<byte> prf = buffer[..(64 * eta)];
+            ReadOnlySpan<byte> nonceBytes = [nonce];
+            KeccakSponge.Shake256(seed[..32], nonceBytes, prf);
 
-        CryptographicOperations.ZeroMemory(buffer);
+            if (eta == 2)
+            {
+                Cbd2(prf, f);
+            }
+            else
+            {
+                Cbd3(prf, f);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(buffer);
+        }
     }
 
     /// <summary>η = 2: each 32-bit word yields 8 coefficients (4 bits each: a₀+a₁ − (b₀+b₁)).</summary>

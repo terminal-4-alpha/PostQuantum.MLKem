@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 namespace PostQuantum.MLKem.Internal;
 
@@ -181,7 +182,7 @@ internal ref struct KeccakSponge
     public void Clear()
     {
         Span<ulong> lanes = _state;
-        lanes.Clear();
+        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(lanes)); // never elided, unlike Span.Clear
         _offset = 0;
     }
 

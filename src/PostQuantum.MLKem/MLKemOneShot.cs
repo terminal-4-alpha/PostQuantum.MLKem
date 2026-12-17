@@ -25,15 +25,16 @@ public static class MLKemOneShot
 {
     private const int SeedSize = 32;
 
-    /// <summary>ML-KEM.KeyGen (Algorithm 19) using the OS CSPRNG.</summary>
+    /// <summary>ML-KEM.KeyGen (Algorithm 19): a fresh key pair from 64 bytes of OS CSPRNG output.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     public static MLKemKeyPair GenerateKeyPair(MLKemParameters parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        Span<byte> seed = stackalloc byte[2 * SeedSize];
+        Span<byte> seed = stackalloc byte[MLKemKeyPair.PrivateSeedSize];
         try
         {
             RandomNumberGenerator.Fill(seed);
-            return GenerateKeyPairFromSeed(parameters, seed[..SeedSize], seed[SeedSize..]);
+            return GenerateKeyPairFromSeed(parameters, seed);
         }
         finally
         {
@@ -41,23 +42,44 @@ public static class MLKemOneShot
         }
     }
 
-    /// <summary>Deterministically derives a key pair from (d, z) — ML-KEM.KeyGen_internal (Algorithm 16).</summary>
-    /// <exception cref="ArgumentException">A seed is not 32 bytes long.</exception>
-    public static MLKemKeyPair GenerateKeyPairFromSeed(MLKemParameters parameters, ReadOnlySpan<byte> d, ReadOnlySpan<byte> z)
+    /// <summary>
+    /// Regenerates a key pair from its stored 64-byte private seed d ‖ z, as produced by
+    /// <see cref="MLKemKeyPair.ExportPrivateSeed(Span{byte})"/> or
+    /// <see cref="MLKemDecapsulationKey.TryExportPrivateSeed(Span{byte})"/>.
+    /// </summary>
+    /// <remarks>
+    /// This is the seed-expansion path FIPS 203 permits in §3.3 (item 1) and §7.1: the seed must originally come from
+    /// an approved random bit generator, as <see cref="GenerateKeyPair"/> does. Never derive the seed from a password,
+    /// a counter or any other low-entropy or attacker-influenced value.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="privateSeed"/> is not exactly 64 bytes long.</exception>
+    public static MLKemKeyPair GenerateKeyPairFromSeed(MLKemParameters parameters, ReadOnlySpan<byte> privateSeed)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        Guard.Length(d, SeedSize, nameof(d));
-        Guard.Length(z, SeedSize, nameof(z));
+        Guard.Length(privateSeed, MLKemKeyPair.PrivateSeedSize, nameof(privateSeed));
 
         byte[] ek = new byte[parameters.EncapsulationKeySize];
         byte[] dk = GC.AllocateArray<byte>(parameters.DecapsulationKeySize, pinned: true);
-        KeyGenInternal(parameters, d, z, ek, dk);
-        return new MLKemKeyPair(parameters, ek, dk);
+        byte[] seed = GC.AllocateArray<byte>(MLKemKeyPair.PrivateSeedSize, pinned: true);
+        try
+        {
+            KeyGenInternal(parameters, privateSeed[..SeedSize], privateSeed[SeedSize..], ek, dk);
+            privateSeed.CopyTo(seed);
+            return new MLKemKeyPair(parameters, ek, dk, seed);
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(dk);
+            CryptographicOperations.ZeroMemory(seed);
+            throw;
+        }
     }
 
     /// <summary>ML-KEM.Encaps (Algorithm 20) for an encoded encapsulation key.</summary>
-    /// <exception cref="CryptographicException">The key fails the type or modulus check (§7.2).</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     /// <exception cref="ArgumentException">Wrong destination sizes or overlapping buffers.</exception>
+    /// <exception cref="CryptographicException">The key fails the type or modulus check (§7.2).</exception>
     public static void Encapsulate(MLKemParameters parameters, ReadOnlySpan<byte> encapsulationKey, Span<byte> ciphertext, Span<byte> sharedSecret)
     {
         ArgumentNullException.ThrowIfNull(parameters);
@@ -84,6 +106,8 @@ public static class MLKemOneShot
 
     /// <summary>ML-KEM.Decaps (Algorithm 21) for an encoded decapsulation key.</summary>
     /// <remarks>A malformed but correctly sized ciphertext yields a pseudorandom key (implicit rejection), not an error.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentException">Wrong destination size or overlapping buffers.</exception>
     /// <exception cref="CryptographicException">The ciphertext or decapsulation key fails the §7.3 checks.</exception>
     public static void Decapsulate(MLKemParameters parameters, ReadOnlySpan<byte> decapsulationKey, ReadOnlySpan<byte> ciphertext, Span<byte> sharedSecret)
     {
@@ -105,7 +129,8 @@ public static class MLKemOneShot
         DecapsInternal(parameters, decapsulationKey, ciphertext, sharedSecret);
     }
 
-    /// <summary>Encapsulation key check (FIPS 203 §7.2).</summary>
+    /// <summary>Encapsulation key check (FIPS 203 §7.2): type (length) and modulus check.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     public static bool IsValidEncapsulationKey(MLKemParameters parameters, ReadOnlySpan<byte> encapsulationKey)
     {
         ArgumentNullException.ThrowIfNull(parameters);
@@ -113,11 +138,23 @@ public static class MLKemOneShot
         return MLKemCore.TryDecodeEncapsulationKey(parameters, encapsulationKey, tHat);
     }
 
-    /// <summary>Decapsulation key check (FIPS 203 §7.3).</summary>
+    /// <summary>
+    /// Decapsulation key check (FIPS 203 §7.3: type and hash check), plus the §7.2 modulus check on the embedded
+    /// encapsulation key. Returns true exactly when <see cref="MLKemDecapsulationKey.ImportDecapsulationKey"/> would
+    /// accept the key, so the two never disagree.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     public static bool IsValidDecapsulationKey(MLKemParameters parameters, ReadOnlySpan<byte> decapsulationKey)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        return MLKemCore.HasValidHash(parameters, decapsulationKey);
+        if (!MLKemCore.HasValidHash(parameters, decapsulationKey))
+        {
+            return false;
+        }
+
+        int k = parameters.K;
+        Span<short> tHat = stackalloc short[MLKemCore.MaxVectorLength];
+        return MLKemCore.TryDecodeEncapsulationKey(parameters, decapsulationKey.Slice(384 * k, 384 * k + 32), tHat);
     }
 
     /// <summary>
@@ -125,6 +162,7 @@ public static class MLKemOneShot
     /// (encapsulate with a fresh m, decapsulate, compare). Use it on keys received from a third party or as a
     /// post-generation self-test.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     public static bool IsConsistentKeyPair(MLKemParameters parameters, ReadOnlySpan<byte> encapsulationKey, ReadOnlySpan<byte> decapsulationKey)
     {
         ArgumentNullException.ThrowIfNull(parameters);
@@ -157,7 +195,7 @@ public static class MLKemOneShot
         }
     }
 
-    /// <summary>ML-KEM.KeyGen_internal (Algorithm 16). Deterministic; test-only (FIPS 203 §3.3).</summary>
+    /// <summary>ML-KEM.KeyGen_internal (Algorithm 16). Reached by applications only through stored-seed expansion (§3.3).</summary>
     internal static void KeyGenInternal(MLKemParameters p, ReadOnlySpan<byte> d, ReadOnlySpan<byte> z, Span<byte> ek, Span<byte> dk)
     {
         Span<short> matrixT = stackalloc short[MLKemCore.MaxMatrixLength];

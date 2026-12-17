@@ -39,6 +39,7 @@ public sealed class MLKemEncapsulationKey
     internal ReadOnlySpan<byte> Encoded => _encoded;
 
     /// <summary>Imports and validates an encapsulation key (FIPS 203 §7.2).</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     /// <exception cref="CryptographicException">The key fails the type or modulus check.</exception>
     public static MLKemEncapsulationKey Import(MLKemParameters parameters, ReadOnlySpan<byte> encapsulationKey)
     {
@@ -65,13 +66,11 @@ public sealed class MLKemEncapsulationKey
     public byte[] ExportEncapsulationKey() => (byte[])_encoded.Clone();
 
     /// <summary>Copies the encoded encapsulation key into <paramref name="destination"/>.</summary>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is not exactly
+    /// <see cref="MLKemParameters.EncapsulationKeySize"/> bytes long.</exception>
     public void ExportEncapsulationKey(Span<byte> destination)
     {
-        if (destination.Length != _encoded.Length)
-        {
-            throw new ArgumentException($"Destination must be {_encoded.Length} bytes.", nameof(destination));
-        }
-
+        Guard.Length(destination, _encoded.Length, nameof(destination));
         _encoded.CopyTo(destination);
     }
 
@@ -95,7 +94,10 @@ public sealed class MLKemEncapsulationKey
         }
     }
 
-    /// <summary>Convenience overload returning new arrays.</summary>
+    /// <summary>
+    /// Convenience overload returning new arrays. The shared secret is an ordinary (GC-movable) array: prefer the span
+    /// overload with a buffer you control, and zero the returned secret when done.
+    /// </summary>
     public void Encapsulate(out byte[] ciphertext, out byte[] sharedSecret)
     {
         ciphertext = new byte[Parameters.CiphertextSize];

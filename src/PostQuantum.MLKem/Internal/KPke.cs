@@ -17,7 +17,8 @@ namespace PostQuantum.MLKem.Internal;
 ///   </item>
 ///   <item>t̂ and ŝ are kept canonical in [0, q) — the bound the lazy-reduction product relies on.</item>
 /// </list>
-/// Every secret intermediate is stack memory, wiped before returning (FIPS 203 §3.3).
+/// Every secret intermediate these methods allocate lives in stack buffers that are wiped before returning
+/// (FIPS 203 §3.3). Values the JIT keeps in registers or spills to its own stack slots are outside managed control.
 /// </remarks>
 internal static class KPke
 {
@@ -50,6 +51,10 @@ internal static class KPke
         Span<short> e = stackalloc short[4 * N];
         e = e[..(k * N)];
 
+        // Â ∘ ŝ depends on the secret; it is accumulated here (stack) and only the final, public t̂ = Â∘ŝ + ê is
+        // written to the caller's tHat, which may live on the GC heap.
+        Span<short> accumulator = stackalloc short[N];
+
         try
         {
             // (ρ, σ) ← G(d ‖ k): the k byte separates the parameter sets.
@@ -76,12 +81,12 @@ internal static class KPke
             {
                 // t̂ᵢ = Σⱼ Â[i, j] ∘ ŝⱼ; Â[i, j] sits at block (j, i) → start i·N, stride k.
                 Span<short> ti = tHat.Slice(i * N, N);
-                Ntt.MultiplyAccumulate(matrixT[(i * N)..], sHat, k, k, ti);
+                Ntt.MultiplyAccumulate(matrixT[(i * N)..], sHat, k, k, accumulator);
 
                 ReadOnlySpan<short> ei = e.Slice(i * N, N);
                 for (int c = 0; c < N; c++)
                 {
-                    short tMont = Field.FqMul(ti[c], Field.MontSquared); // undo the R⁻¹ of the product
+                    short tMont = Field.FqMul(accumulator[c], Field.MontSquared); // undo the R⁻¹ of the product
                     ti[c] = Field.Canonical((short)(tMont + ei[c]));
                 }
             }
@@ -99,6 +104,7 @@ internal static class KPke
         {
             CryptographicOperations.ZeroMemory(rhoSigma);
             CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(e));
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(accumulator));
         }
     }
 

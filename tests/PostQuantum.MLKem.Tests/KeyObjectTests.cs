@@ -28,7 +28,7 @@ public sealed class KeyObjectTests
     {
         MLKemParameters p = Resolve(name);
         using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
-        using var imported = MLKemDecapsulationKey.ImportDecapsulationKey(p, pair.DecapsulationKey);
+        using var imported = MLKemDecapsulationKey.ImportDecapsulationKey(p, pair.ExportDecapsulationKey());
 
         // static encaps → object decaps
         byte[] ct = new byte[p.CiphertextSize];
@@ -39,7 +39,7 @@ public sealed class KeyObjectTests
         // object encaps → static decaps
         imported.EncapsulationKey.Encapsulate(out byte[] ct2, out byte[] k2);
         byte[] k3 = new byte[32];
-        MLKemOneShot.Decapsulate(p, pair.DecapsulationKey, ct2, k3);
+        MLKemOneShot.Decapsulate(p, pair.ExportDecapsulationKey(), ct2, k3);
         Assert.Equal(k2, k3);
     }
 
@@ -63,12 +63,12 @@ public sealed class KeyObjectTests
     {
         MLKemParameters p = Resolve(name);
         using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
-        using var imported = MLKemDecapsulationKey.ImportDecapsulationKey(p, pair.DecapsulationKey);
+        using var imported = MLKemDecapsulationKey.ImportDecapsulationKey(p, pair.ExportDecapsulationKey());
 
         byte[] exported = new byte[p.DecapsulationKeySize];
         imported.ExportDecapsulationKey(exported);
 
-        Assert.Equal(pair.DecapsulationKey.ToArray(), exported);
+        Assert.Equal(pair.ExportDecapsulationKey(), exported);
         Assert.Equal(pair.EncapsulationKey.ToArray(), imported.EncapsulationKey.ExportEncapsulationKey());
     }
 
@@ -108,7 +108,7 @@ public sealed class KeyObjectTests
     {
         MLKemParameters p = MLKemParameters.MLKem768;
         using MLKemKeyPair pair = MLKemOneShot.GenerateKeyPair(p);
-        byte[] dk = pair.DecapsulationKey.ToArray();
+        byte[] dk = pair.ExportDecapsulationKey();
         dk[^40] ^= 1; // inside H(ek)
 
         Assert.Throws<CryptographicException>(() => MLKemDecapsulationKey.ImportDecapsulationKey(p, dk));
@@ -153,8 +153,8 @@ public sealed class KeyObjectTests
         using MLKemKeyPair a = MLKemOneShot.GenerateKeyPair(p);
         using MLKemKeyPair b = MLKemOneShot.GenerateKeyPair(p);
 
-        Assert.True(MLKemOneShot.IsConsistentKeyPair(p, a.EncapsulationKey.Span, a.DecapsulationKey));
-        Assert.False(MLKemOneShot.IsConsistentKeyPair(p, a.EncapsulationKey.Span, b.DecapsulationKey));
+        Assert.True(MLKemOneShot.IsConsistentKeyPair(p, a.EncapsulationKey.Span, a.ExportDecapsulationKey()));
+        Assert.False(MLKemOneShot.IsConsistentKeyPair(p, a.EncapsulationKey.Span, b.ExportDecapsulationKey()));
     }
 
     [Fact]

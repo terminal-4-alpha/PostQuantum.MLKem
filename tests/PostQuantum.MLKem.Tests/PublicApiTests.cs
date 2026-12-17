@@ -39,7 +39,7 @@ public sealed class PublicApiTests
             byte[] recipientSecret = new byte[32];
 
             MLKemOneShot.Encapsulate(p, keys.EncapsulationKey.Span, ciphertext, senderSecret);
-            MLKemOneShot.Decapsulate(p, keys.DecapsulationKey, ciphertext, recipientSecret);
+            MLKemOneShot.Decapsulate(p, keys.ExportDecapsulationKey(), ciphertext, recipientSecret);
 
             Assert.Equal(senderSecret, recipientSecret);
         }
@@ -51,11 +51,11 @@ public sealed class PublicApiTests
         byte[] d = RandomNumberGenerator.GetBytes(32);
         byte[] z = RandomNumberGenerator.GetBytes(32);
 
-        using var a = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem768, d, z);
-        using var b = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem768, d, z);
+        using var a = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem768, [.. d, .. z]);
+        using var b = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem768, [.. d, .. z]);
 
         Assert.Equal(a.EncapsulationKey.ToArray(), b.EncapsulationKey.ToArray());
-        Assert.Equal(a.DecapsulationKey.ToArray(), b.DecapsulationKey.ToArray());
+        Assert.Equal(a.ExportDecapsulationKey(), b.ExportDecapsulationKey());
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public sealed class PublicApiTests
         byte[] d = RandomNumberGenerator.GetBytes(32);
         byte[] z = RandomNumberGenerator.GetBytes(32);
 
-        using var k512 = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem512, d, z);
-        using var k768 = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem768, d, z);
+        using var k512 = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem512, [.. d, .. z]);
+        using var k768 = MLKemOneShot.GenerateKeyPairFromSeed(MLKemParameters.MLKem768, [.. d, .. z]);
 
         Assert.NotEqual(k512.EncapsulationKey.Span[^32..].ToArray(), k768.EncapsulationKey.Span[^32..].ToArray());
     }
@@ -98,7 +98,7 @@ public sealed class PublicApiTests
     {
         MLKemParameters p = MLKemParameters.MLKem512;
         using MLKemKeyPair keys = MLKemOneShot.GenerateKeyPair(p);
-        byte[] dk = keys.DecapsulationKey.ToArray();
+        byte[] dk = keys.ExportDecapsulationKey();
         dk[384 * p.K] ^= 1; // corrupt the embedded ek → H(ek) no longer matches
 
         Assert.False(MLKemOneShot.IsValidDecapsulationKey(p, dk));
@@ -113,7 +113,7 @@ public sealed class PublicApiTests
         using MLKemKeyPair keys = MLKemOneShot.GenerateKeyPair(p);
 
         Assert.Throws<CryptographicException>(() =>
-            MLKemOneShot.Decapsulate(p, keys.DecapsulationKey, new byte[p.CiphertextSize + 1], new byte[32]));
+            MLKemOneShot.Decapsulate(p, keys.ExportDecapsulationKey(), new byte[p.CiphertextSize + 1], new byte[32]));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public sealed class PublicApiTests
         var keys = MLKemOneShot.GenerateKeyPair(MLKemParameters.MLKem512);
         keys.Dispose();
 
-        Assert.Throws<ObjectDisposedException>(() => keys.DecapsulationKey.Length);
+        Assert.Throws<ObjectDisposedException>(() => keys.ExportDecapsulationKey().Length);
     }
 
     private static MLKemParameters Resolve(string name) => name switch

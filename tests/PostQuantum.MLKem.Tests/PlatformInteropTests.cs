@@ -19,11 +19,11 @@ public sealed class PlatformInteropTests
         (MLKemParameters ours, MLKemAlgorithm theirs) = Resolve(name);
 
         byte[] seed = RandomNumberGenerator.GetBytes(64); // d ‖ z
-        using MLKemKeyPair library = MLKemOneShot.GenerateKeyPairFromSeed(ours, seed.AsSpan(0, 32), seed.AsSpan(32));
+        using MLKemKeyPair library = MLKemOneShot.GenerateKeyPairFromSeed(ours, seed);
         using Bcl.MLKem platform = Bcl.MLKem.ImportPrivateSeed(theirs, seed);
 
         Assert.Equal(platform.ExportEncapsulationKey(), library.EncapsulationKey.ToArray());
-        Assert.Equal(platform.ExportDecapsulationKey(), library.DecapsulationKey.ToArray());
+        Assert.Equal(platform.ExportDecapsulationKey(), library.ExportDecapsulationKey());
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public sealed class PlatformInteropTests
         recipientPublic.Encapsulate(out byte[] ciphertext, out byte[] platformSecret);
 
         byte[] librarySecret = new byte[32];
-        MLKemOneShot.Decapsulate(ours, library.DecapsulationKey, ciphertext, librarySecret);
+        MLKemOneShot.Decapsulate(ours, library.ExportDecapsulationKey(), ciphertext, librarySecret);
 
         Assert.Equal(platformSecret, librarySecret);
     }

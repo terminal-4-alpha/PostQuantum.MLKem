@@ -22,7 +22,7 @@ namespace PostQuantum.MLKem;
 /// </remarks>
 public sealed class MLKemDecapsulationKey : IDisposable
 {
-    private const int SeedSize = 64;
+    private const int SeedSize = MLKemKeyPair.PrivateSeedSize;
 
     private readonly short[] _sHat;
     private readonly byte[] _z;
@@ -43,8 +43,17 @@ public sealed class MLKemDecapsulationKey : IDisposable
         _seed = seed;
     }
 
-    /// <summary>Safety net: destroys the secret material if the owner forgot to dispose (no lease can be held then).</summary>
-    ~MLKemDecapsulationKey() => WipeSecrets();
+    /// <summary>
+    /// Safety net: destroys the secret material if the owner forgot to dispose (no lease can be held then). The key is
+    /// marked disposed first, so any use after finalization (through resurrection or another finalizable object that
+    /// still references it) fails with <see cref="ObjectDisposedException"/> instead of computing with zeroed secrets.
+    /// </summary>
+    ~MLKemDecapsulationKey()
+    {
+        Volatile.Write(ref _disposed, 1);
+        Interlocked.Exchange(ref _leases, 0);
+        WipeSecrets();
+    }
 
     /// <summary>The parameter set.</summary>
     public MLKemParameters Parameters { get; }
@@ -52,7 +61,8 @@ public sealed class MLKemDecapsulationKey : IDisposable
     /// <summary>The matching encapsulation key (public).</summary>
     public MLKemEncapsulationKey EncapsulationKey { get; }
 
-    /// <summary>ML-KEM.KeyGen (Algorithm 19) using the OS CSPRNG.</summary>
+    /// <summary>ML-KEM.KeyGen (Algorithm 19): a fresh key from 64 bytes of OS CSPRNG output.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     public static MLKemDecapsulationKey Generate(MLKemParameters parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
@@ -69,14 +79,21 @@ public sealed class MLKemDecapsulationKey : IDisposable
     }
 
     /// <summary>
-    /// Re-derives the key from its 64-byte seed d ‖ z (ML-KEM.KeyGen_internal). Storing the seed instead of the
-    /// expanded key is allowed by FIPS 203 §3.3; the seed is as sensitive as the key.
+    /// Regenerates the key from its stored 64-byte private seed d ‖ z, as produced by
+    /// <see cref="TryExportPrivateSeed(Span{byte})"/> or <see cref="MLKemKeyPair.ExportPrivateSeed(Span{byte})"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The seed is not 64 bytes.</exception>
-    public static MLKemDecapsulationKey ImportPrivateSeed(MLKemParameters parameters, ReadOnlySpan<byte> seed)
+    /// <remarks>
+    /// Storing the seed instead of the expanded key is the option FIPS 203 permits in §3.3 (item 1) and §7.1. The seed
+    /// must originally come from an approved random bit generator (as <see cref="Generate"/> does) and is exactly as
+    /// sensitive as the key. Never derive it from a password or any other low-entropy value.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="privateSeed"/> is not exactly 64 bytes long.</exception>
+    public static MLKemDecapsulationKey ImportPrivateSeed(MLKemParameters parameters, ReadOnlySpan<byte> privateSeed)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        Guard.Length(seed, SeedSize, nameof(seed));
+        Guard.Length(privateSeed, SeedSize, nameof(privateSeed));
+        ReadOnlySpan<byte> seed = privateSeed;
 
         int k = parameters.K;
         byte[] ek = new byte[parameters.EncapsulationKeySize];
@@ -116,6 +133,7 @@ public sealed class MLKemDecapsulationKey : IDisposable
     /// Deliberately stricter than §7.3: the embedded encapsulation key must also pass the §7.2 modulus check.
     /// Honestly generated keys always do; rejecting the rest keeps <see cref="EncapsulationKey"/> usable for encapsulation.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
     /// <exception cref="CryptographicException">The key fails the type, hash or embedded modulus check.</exception>
     public static MLKemDecapsulationKey ImportDecapsulationKey(MLKemParameters parameters, ReadOnlySpan<byte> decapsulationKey)
     {
@@ -139,6 +157,7 @@ public sealed class MLKemDecapsulationKey : IDisposable
     /// ML-KEM.Decaps (Algorithm 21). A correctly sized but invalid ciphertext yields an unrelated pseudorandom key
     /// (implicit rejection) — authenticate what you derive from it.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="sharedSecret"/> is not 32 bytes or overlaps the ciphertext.</exception>
     /// <exception cref="CryptographicException">The ciphertext has the wrong length (§7.3 type check).</exception>
     /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
     public void Decapsulate(ReadOnlySpan<byte> ciphertext, Span<byte> sharedSecret)
@@ -162,7 +181,12 @@ public sealed class MLKemDecapsulationKey : IDisposable
         }
     }
 
-    /// <summary>Convenience overload returning a new array.</summary>
+    /// <summary>
+    /// Convenience overload returning the shared secret in a new (ordinary, GC-movable) array. Prefer the span overload
+    /// with a buffer you control and zero; zero the returned array when done.
+    /// </summary>
+    /// <exception cref="CryptographicException">The ciphertext has the wrong length (§7.3 type check).</exception>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
     public byte[] Decapsulate(ReadOnlySpan<byte> ciphertext)
     {
         byte[] sharedSecret = new byte[Parameters.SharedSecretSize];
@@ -171,6 +195,9 @@ public sealed class MLKemDecapsulationKey : IDisposable
     }
 
     /// <summary>Writes the encoded decapsulation key (768·k + 96 bytes): ByteEncode12(ŝ) ‖ ek ‖ H(ek) ‖ z.</summary>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is not exactly
+    /// <see cref="MLKemParameters.DecapsulationKeySize"/> bytes long.</exception>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
     public void ExportDecapsulationKey(Span<byte> destination)
     {
         AcquireLease();
@@ -190,14 +217,21 @@ public sealed class MLKemDecapsulationKey : IDisposable
         }
     }
 
-    /// <summary>Writes the 64-byte seed d ‖ z if the key was created from one; returns false otherwise.</summary>
+    /// <summary>
+    /// Writes the 64-byte private seed d ‖ z into the first 64 bytes of <paramref name="destination"/>.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> on success; <see langword="false"/> when the key was imported from an encoded
+    /// decapsulation key (it has no seed) or <paramref name="destination"/> is shorter than 64 bytes. Nothing is
+    /// written when it returns false.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">The key has been disposed.</exception>
     public bool TryExportPrivateSeed(Span<byte> destination)
     {
         AcquireLease();
         try
         {
-            Guard.Length(destination, SeedSize, nameof(destination));
-            if (_seed is null)
+            if (_seed is null || destination.Length < SeedSize)
             {
                 return false;
             }

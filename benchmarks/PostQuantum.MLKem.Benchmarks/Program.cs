@@ -11,6 +11,7 @@ public class KemBenchmarks
     private MLKemParameters _p = null!;
     private MLKemKeyPair _keys = null!;
     private byte[] _ciphertext = null!;
+    private byte[] _dk = null!;
     private byte[] _secret = null!;
     private byte[] _ctOut = null!;
     private MLKemDecapsulationKey _dkObject = null!;
@@ -33,7 +34,8 @@ public class KemBenchmarks
         _ctOut = new byte[_p.CiphertextSize];
         _secret = new byte[32];
         MLKemOneShot.Encapsulate(_p, _keys.EncapsulationKey.Span, _ciphertext, _secret);
-        _dkObject = MLKemDecapsulationKey.ImportDecapsulationKey(_p, _keys.DecapsulationKey);
+        _dk = _keys.ExportDecapsulationKey();
+        _dkObject = MLKemDecapsulationKey.ImportDecapsulationKey(_p, _dk);
         _ekObject = MLKemEncapsulationKey.Import(_p, _keys.EncapsulationKey.Span);
     }
 
@@ -47,7 +49,7 @@ public class KemBenchmarks
     public void Encapsulate() => MLKemOneShot.Encapsulate(_p, _keys.EncapsulationKey.Span, _ctOut, _secret);
 
     [Benchmark]
-    public void Decapsulate() => MLKemOneShot.Decapsulate(_p, _keys.DecapsulationKey, _ciphertext, _secret);
+    public void Decapsulate() => MLKemOneShot.Decapsulate(_p, _dk, _ciphertext, _secret);
 
     [Benchmark]
     public void Encapsulate_CachedKey() => _ekObject.Encapsulate(_ctOut, _secret);

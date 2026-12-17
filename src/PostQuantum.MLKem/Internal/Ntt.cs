@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -29,9 +30,6 @@ internal static class Ntt
     private static readonly short[] ZetasMontQInv = Array.ConvertAll(ZetasMont, z => (short)(z * -3327));
 
     private const short InverseScaleQInv = unchecked((short)(Field.InverseNttScale * -3327));
-
-    /// <summary>True when the AVX2/SSE2 path is used (x64 with AVX2); otherwise the scalar path runs.</summary>
-    public static bool IsVectorized => Avx2.IsSupported;
 
     /// <summary>Forward NTT; dispatches to AVX2 when available. Bit-identical to <see cref="ForwardScalar"/>.</summary>
     public static void Forward(Span<short> r)
@@ -302,6 +300,7 @@ internal static class Ntt
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void MultiplyAccumulate(ReadOnlySpan<short> a, ReadOnlySpan<short> b, int count, int aStride, Span<short> r)
     {
+        AssertLazyReductionBounds(a, b, count, aStride);
         ReadOnlySpan<short> gammas = GammasMont;
         for (int i = 0; i < 128; i++)
         {
@@ -320,6 +319,28 @@ internal static class Ntt
 
             r[2 * i] = Field.MontgomeryReduce(acc0);
             r[2 * i + 1] = Field.MontgomeryReduce(acc1);
+        }
+    }
+
+    /// <summary>
+    /// Debug builds only: checks the preconditions of <see cref="MultiplyAccumulate"/>'s lazy reduction, so swapped
+    /// arguments (the bounds on a and b are not symmetric) or an oversized count fail loudly in tests.
+    /// </summary>
+    [Conditional("DEBUG")]
+    private static void AssertLazyReductionBounds(ReadOnlySpan<short> a, ReadOnlySpan<short> b, int count, int aStride)
+    {
+        Debug.Assert(count is >= 1 and <= 4, "Lazy reduction is proven for at most 4 terms.");
+        for (int j = 0; j < count; j++)
+        {
+            foreach (short x in a.Slice(j * aStride * Field.N, Field.N))
+            {
+                Debug.Assert(x > -Field.Q && x < Field.Q, "Operand a must satisfy |a| < q (matrix or t̂ side).");
+            }
+
+            foreach (short x in b.Slice(j * Field.N, Field.N))
+            {
+                Debug.Assert(x >= -Field.Q / 2 - 1 && x <= Field.Q / 2 + 1, "Operand b must satisfy |b| ≤ q/2 (Barrett-reduced side).");
+            }
         }
     }
 
