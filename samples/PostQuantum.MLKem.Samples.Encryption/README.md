@@ -24,11 +24,14 @@ targets .NET 10 and .NET 11, so `dotnet run` needs `-f` to pick one:
 ```bash
 cd samples/PostQuantum.MLKem.Samples.Encryption
 
-dotnet run -f net11.0 -- demo                         # every scenario, with ✔/✘ for each
+dotnet run -f net11.0 -- demo                         # every scenario, logged as [ok] or [FAIL]
 dotnet run -f net11.0 -- keygen ./keys ML-KEM-768     # creates keys/recipient.pub and keys/recipient.key
 dotnet run -f net11.0 -- encrypt ./keys/recipient.pub report.pdf report.pdf.mlkem
 dotnet run -f net11.0 -- decrypt ./keys/recipient.key report.pdf.mlkem report.decrypted.pdf
 ```
+
+All output goes through `ILogger` (`Microsoft.Extensions.Logging`), errors to standard error. The sample logs file
+names, sizes and outcomes, never keys or plaintext; see the [logging policy](../../docs/LOGGING.md).
 
 The demo exits with code 0 only if every scenario behaves as expected; the build scripts and CI run it on both
 runtimes.

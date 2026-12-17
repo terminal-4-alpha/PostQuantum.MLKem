@@ -21,6 +21,12 @@ The first release, planned as 1.0.0.
 - Targets `net10.0` and `net11.0`; trim- and Native-AOT-compatible; no dependencies.
 - Encryption sample (`samples/PostQuantum.MLKem.Samples.Encryption`): messages and files with ML-KEM → HKDF-SHA256 →
   AES-256-GCM, streaming in authenticated chunks, tamper-detection scenarios, `keygen`/`encrypt`/`decrypt` CLI.
+- Output policy, enforced by the build: the library never logs; nothing in the repository uses `Console`; the
+  samples and the smoke test log through `Microsoft.Extensions.Logging` ([docs/LOGGING.md](docs/LOGGING.md)).
+- Verification: all 240 NIST ACVP vectors, differential tests against BouncyCastle, and deterministic fuzzing of every
+  parser run in the test suite; CI hardened (attribution guard, CodeQL pinned and building C# for real).
+- Constant-time evidence in CI: the library's machine code is checked for hardware division at every JIT tier, on x64
+  and ARM64, for .NET 10 and 11; a dudect-style timing test runs weekly, report only ([docs/CONSTANT-TIME.md](docs/CONSTANT-TIME.md)).
 - One-command build/verify/pack scripts (`build.sh`, written for bash 3.2 or later; `build.ps1`), consumer smoke test against the packed
   `.nupkg`, CI on Linux x64/ARM64 and Windows.
 - Release pipeline: tag-driven, main-only, version taken from the tag, NuGet Trusted Publishing behind a protected

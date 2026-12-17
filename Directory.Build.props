@@ -16,6 +16,15 @@
     <ArtifactsRoot>$(MSBuildThisFileDirectory)artifacts</ArtifactsRoot>
   </PropertyGroup>
 
+  <!--
+    No Console anywhere: applications log through ILogger, the library does not log at all (docs/LOGGING.md).
+    BannedSymbols.txt is enforced by RS0030, an error through TreatWarningsAsErrors. The analyzer is build-only.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+
   <!-- Package identity and version: change here, nowhere else. -->
   <PropertyGroup>
     <VersionPrefix>1.0.0</VersionPrefix>

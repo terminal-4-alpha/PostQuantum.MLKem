@@ -1,0 +1,7 @@
+T:Microsoft.Extensions.Logging.ILogger;The library does not log: logging from cryptographic code risks leaking secrets. Report failures through exceptions. See docs/LOGGING.md.
+T:Microsoft.Extensions.Logging.ILogger`1;The library does not log. See docs/LOGGING.md.
+T:Microsoft.Extensions.Logging.ILoggerFactory;The library does not log. See docs/LOGGING.md.
+T:Microsoft.Extensions.Logging.LoggerExtensions;The library does not log. See docs/LOGGING.md.
+T:System.Diagnostics.Tracing.EventSource;The library does not emit events: they could carry secret-dependent data or timing. See docs/LOGGING.md.
+T:System.Diagnostics.ActivitySource;The library does not emit telemetry. See docs/LOGGING.md.
+T:System.Diagnostics.Metrics.Meter;The library does not emit telemetry. See docs/LOGGING.md.

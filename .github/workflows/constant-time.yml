@@ -1,0 +1,102 @@
+name: constant-time
+
+# Constant-time evidence (docs/CONSTANT-TIME.md):
+#   jit-division  blocking: no hardware division in the library's machine code, at every JIT tier, on x64 and ARM64,
+#                 for .NET 10 and .NET 11;
+#   timing        report only, weekly and on demand: a dudect-style statistical timing test of decapsulation. Shared
+#                 hosted runners are noisy, so a result is evidence, not proof, either way.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '41 3 * * 1' # weekly: new runner images and JIT versions arrive without code changes
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: 'Timing test: samples per class'
+        type: number
+        default: 1000000
+
+permissions:
+  contents: read
+
+concurrency:
+  group: constant-time-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Third-party actions are pinned to full commit SHAs (tags can be moved); the comment names the release.
+jobs:
+  jit-division:
+    name: jit-division (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 — v6+ is required: SHA-256 object format
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Check the JIT output for hardware division
+        shell: bash
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: tools/constant-time-check.sh artifacts/constant-time
+
+      - name: Upload the JIT listings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jit-listings-${{ matrix.name }}
+          path: artifacts/constant-time/
+          retention-days: 14
+
+  timing:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: timing (${{ matrix.name }}, report only)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    continue-on-error: true # noisy shared runners: a suspected leak is reported, then re-checked on a quiet machine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 — v6+ is required: SHA-256 object format
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Timing test (ML-KEM-768 decapsulation, valid vs tampered ciphertexts)
+        shell: bash
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+          SAMPLES: ${{ inputs.samples || 1000000 }}
+        run: |
+          set -euo pipefail
+          dotnet build tools/ConstantTimeCheck -c Release --nologo -v quiet
+          dotnet tools/ConstantTimeCheck/bin/Release/net11.0/ConstantTimeCheck.dll timing "$SAMPLES"
