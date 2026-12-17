@@ -66,9 +66,34 @@ public sealed class CrossImplementationTests
         MLKemOneShot.Decapsulate(p, Hex(v.dk), Hex(v.c), k);
         Assert.Equal(v.k, Convert.ToHexStringLower(k));
 
-        MLKemOneShot.Decapsulate(p, Hex(v.dk), Hex(v.cBad), k);
-        Assert.Equal(v.kBad, Convert.ToHexStringLower(k)); // K̄ = J(z ‖ c) must match bit-for-bit
-        Assert.NotEqual(v.k, v.kBad);
+        // Implicit rejection, with the tampered bit in the u region (c1) and in the v region (c2).
+        foreach ((string tampered, string expected) in new[] { (v.cBad, v.kBad), (v.cBadV, v.kBadV) })
+        {
+            MLKemOneShot.Decapsulate(p, Hex(v.dk), Hex(tampered), k);
+            Assert.Equal(expected, Convert.ToHexStringLower(k)); // must match kyber-py bit for bit
+            Assert.NotEqual(v.k, expected);
+
+            // ...and equal K̄ = J(z ‖ c') = SHAKE256(z ‖ c', 32), computed directly from the spec's definition.
+            byte[] j = new byte[32];
+            Internal.KeccakSponge.Shake256(Hex(v.z), Hex(tampered), j);
+            Assert.Equal(expected, Convert.ToHexStringLower(j));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Vectors_TamperBothCiphertextRegions(string set, int index)
+    {
+        // Guards the vector file itself: cBad must differ from c inside u = c1, cBadV inside v = c2.
+        var (p, v) = Load(set, index);
+        int uLength = 32 * p.Du * p.K;
+        int[] DiffPositions(string tampered) =>
+            Enumerable.Range(0, p.CiphertextSize).Where(i => Hex(v.c)[i] != Hex(tampered)[i]).ToArray();
+
+        Assert.All(DiffPositions(v.cBad), i => Assert.True(i < uLength));
+        Assert.All(DiffPositions(v.cBadV), i => Assert.True(i >= uLength));
+        Assert.Single(DiffPositions(v.cBad));
+        Assert.Single(DiffPositions(v.cBadV));
     }
 
     [Theory]
@@ -86,6 +111,7 @@ public sealed class CrossImplementationTests
         Assert.Equal(v.dk, Convert.ToHexStringLower(dk));
         Assert.Equal(v.k, Convert.ToHexStringLower(key.Decapsulate(Hex(v.c))));
         Assert.Equal(v.kBad, Convert.ToHexStringLower(key.Decapsulate(Hex(v.cBad))));
+        Assert.Equal(v.kBadV, Convert.ToHexStringLower(key.Decapsulate(Hex(v.cBadV))));
     }
 
     [Theory]
@@ -97,6 +123,7 @@ public sealed class CrossImplementationTests
 
         Assert.Equal(v.k, Convert.ToHexStringLower(key.Decapsulate(Hex(v.c))));
         Assert.Equal(v.kBad, Convert.ToHexStringLower(key.Decapsulate(Hex(v.cBad))));
+        Assert.Equal(v.kBadV, Convert.ToHexStringLower(key.Decapsulate(Hex(v.cBadV))));
         Assert.False(key.TryExportPrivateSeed(new byte[64]));
     }
 
@@ -114,6 +141,7 @@ public sealed class CrossImplementationTests
     private static byte[] Hex(string value) => Convert.FromHexString(value);
 
 #pragma warning disable IDE1006 // JSON property names mirror the FIPS 203 symbols
-    private sealed record Vector(string d, string z, string m, string ek, string dk, string c, string k, string cBad, string kBad);
+    private sealed record Vector(
+        string d, string z, string m, string ek, string dk, string c, string k, string cBad, string kBad, string cBadV, string kBadV);
 #pragma warning restore IDE1006
 }
