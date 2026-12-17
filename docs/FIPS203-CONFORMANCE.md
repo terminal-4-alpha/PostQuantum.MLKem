@@ -1,10 +1,25 @@
 # FIPS 203 conformance checklist
 
-Every algorithm and normative requirement in FIPS 203 (August 13, 2024 edition, with the August 22, 2024 minor corrections), mapped to the code that
-implements it and the test that proves it. Test names refer to `tests/PostQuantum.MLKem.Tests`.
-"KAT" = byte-exact comparison with kyber-py, an independent implementation (30 vectors, each with implicit-rejection cases in both ciphertext regions; see `TestVectors/`).
+Every algorithm and normative requirement in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) (August 13, 2024),
+mapped to the code that implements it and the test that verifies it. Test names refer to
+`tests/PostQuantum.MLKem.Tests`; code paths are relative to `src/PostQuantum.MLKem`.
 
-Status legend: ✅ implemented and tested · ⚠️ implemented, verification partial or platform-dependent · ❌ not done.
+Status legend: ✅ implemented and tested · 📝 implemented, verified by code review only · ⚠️ implemented, verification
+partial or platform-dependent · ❌ not done.
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| ek, dk | Encapsulation key (public) and decapsulation key (secret), in their FIPS 203 encodings |
+| d ‖ z | The two 32-byte random seeds of key generation; together, the 64-byte *private seed* |
+| u, v | The two parts of a ciphertext (FIPS 203 Algorithm 14); tampering tests cover both |
+| Â, ŝ, t̂ | The public matrix, the secret vector and the public vector, in the NTT domain |
+| Implicit rejection | On a modified ciphertext, decapsulation returns the pseudorandom value J(z ‖ c) instead of failing (§6.3) |
+| KAT | Known-answer test: a byte-exact comparison with [kyber-py](https://github.com/GiacomoPope/kyber-py) 1.2.0, an independent implementation (30 vectors in `TestVectors/`, each with implicit-rejection cases in u and in v) |
+| ACVP | NIST's Automated Cryptographic Validation Protocol, which publishes the official test vectors |
+| CMVP | NIST's Cryptographic Module Validation Program (FIPS 140-3 validation) |
+| KyberSlash | A class of timing leaks from secret-dependent division in Kyber implementations, avoided here by `Field.DivQ` |
 
 ## Algorithms
 
@@ -22,13 +37,13 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 | Alg. 10 — NTT⁻¹ | `Ntt.InverseToMont` (AVX2 / scalar) | `MultiplyAccumulate_ThenInverse_MatchesSpecForVectorsOfFour`, `Avx2Inverse_IsBitIdenticalToScalar` | ✅ |
 | Alg. 11–12 — MultiplyNTTs / BaseCaseMultiply | `Ntt.MultiplyAccumulate` (lazy reduction) | `MultiplyAccumulate_…`, `NttPipeline_MatchesSchoolbookNegacyclicProduct` | ✅ |
 | Appendix A — ζ and γ tables | `Ntt.ZetasMont`, `Ntt.GammasMont` (Montgomery form) | `ZetaTables_MatchFips203AppendixA` (all 128 + 128 entries) | ✅ |
-| Appendix B — SampleNTT loop not bounded | `Sampling.SampleNtt` (unbounded `while`) | Code review | ✅ |
+| Appendix B — SampleNTT loop not bounded | `Sampling.SampleNtt` (unbounded `while`) | Code review | 📝 |
 | Alg. 13 — K-PKE.KeyGen | `Internal/KPke.KeyGen` | KATs: `KeyGenInternal_ProducesIdenticalKeys` | ✅ |
 | Alg. 14 — K-PKE.Encrypt | `Internal/KPke.Encrypt` | KATs: `EncapsInternal_ProducesIdenticalCiphertextAndKey` | ✅ |
 | Alg. 15 — K-PKE.Decrypt | `Internal/KPke.Decrypt` | KATs: `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` | ✅ |
 | Alg. 16 — ML-KEM.KeyGen_internal | `MLKemCore.KeyGen` | `KeyGenInternal_ProducesIdenticalKeys`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate` | ✅ |
 | Alg. 17 — ML-KEM.Encaps_internal | `MLKemCore.Encaps` | `EncapsInternal_ProducesIdenticalCiphertextAndKey` | ✅ |
-| Alg. 18 — ML-KEM.Decaps_internal (implicit rejection) | `MLKemCore.Decaps`, `ConstantTimeSelect` | `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` (tampering in u and in v; K̄ also recomputed as SHAKE256(z ‖ c′)), `Vectors_TamperBothCiphertextRegions`, `KeyObjects_*_MatchVectors` | ✅ |
+| Alg. 18 — ML-KEM.Decaps_internal (implicit rejection) | `MLKemCore.Decaps`, `ConstantTimeSelect` | `Decapsulate_RecoversKey_AndImplicitlyRejectsTamperedCiphertext` (tampering in u and in v; K̄ also recomputed as SHAKE256(z ‖ c′)), `Vectors_TamperBothCiphertextRegions`, `KeyObjects_FromSeed_MatchVectors_AndDecapsulate`, `KeyObjects_ImportedDecapsulationKey_MatchesVectors` | ✅ |
 | Alg. 19 — ML-KEM.KeyGen | `MLKemDecapsulationKey.Generate`, `MLKemOneShot.GenerateKeyPair` | `RoundTrip_*`, package smoke test | ✅ |
 | Alg. 20 — ML-KEM.Encaps | `MLKemEncapsulationKey.Encapsulate`, `MLKemOneShot.Encapsulate` | `RoundTrip_*`, `KeyObjects_InteroperateWithStaticApi` | ✅ |
 | Alg. 21 — ML-KEM.Decaps | `MLKemDecapsulationKey.Decapsulate`, `MLKemOneShot.Decapsulate` | `RoundTrip_*`, KATs | ✅ |
@@ -40,7 +55,7 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 | Table 2 — n, q, k, η1, η2, du, dv | `MLKemParameters` | KATs (any wrong value changes the bytes) | ✅ |
 | Table 3 — key, ciphertext and shared-secret sizes | `MLKemParameters.*Size` | `Sizes_MatchFips203Table3`, smoke test | ✅ |
 | G(d ‖ k) domain separation between parameter sets | `KPke.KeyGen` | `SameSeed_DifferentParameterSets_GiveUnrelatedKeys` | ✅ |
-| ML-KEM-768 as the recommended default | Documentation, samples | — | ✅ |
+| ML-KEM-768 as the recommended default | Documentation, samples | Code review | 📝 |
 
 ## Requirements of §3.3 (implementation requirements)
 
@@ -53,15 +68,15 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 | Exception 2 — matrix Â may be stored | Cached in `MLKemEncapsulationKey` | All key-object tests | ✅ |
 | No floating-point arithmetic | Integer-only code | `Assembly_UsesNoFloatingPointArithmetic`: signatures, fields and locals, plus an IL scan for float constants, conversions and calls (its detector is itself tested by `FloatingPointScanner_DetectsFloatsOnTheEvaluationStack`) | ✅ |
 | Internal interfaces (§6, K-PKE) not exposed to applications | K-PKE, `Encaps_internal`, `Decaps_internal` are `internal`. `KeyGen_internal` is reachable only as the §3.3 stored-seed expansion of one 64-byte seed. `InternalsVisibleTo` covers the test and benchmark projects, which is a convention and not a security boundary, because the assembly is not strong-named. | `InternalAlgorithms_AreNotReachableByApplications` (structural: no public parameter for d, z or m; encapsulation takes no input besides ek; exactly two seed entry points), `PublicSurface_IsExactlyTheDocumentedTypes` | ✅ |
-| Shared secret used directly or via an approved KDF (SP 800-108 / 56C) | Documented: HKDF (SP 800-56C) in README and sample | Sample + smoke test | ✅ (guidance) |
+| Shared secret used directly or via an approved KDF (SP 800-108 / 56C) | Documented: HKDF (SP 800-56C) in README and sample | Sample + smoke test | ✅ (guidance only: the library returns the shared secret) |
 
 ## Section 7 checks
 
 | Requirement | Implementation | Verified by | Status |
 |---|---|---|---|
 | §7.1 key-pair check (ek check, dk check, pair-wise consistency) | `MLKemOneShot.IsConsistentKeyPair` | `KeyPairCheck_AcceptsGenuinePairs_AndRejectsMismatches`, smoke test | ✅ (the optional seed-consistency check 1 is not exposed) |
-| §7.2 ek type check + modulus check | `MLKemCore.TryDecodeEncapsulationKey`; on import and on every stateless `Encapsulate` | `Encapsulate_RejectsKeyWithCoefficientOutOfRange`, `Encapsulate_RejectsWrongLengthKey`, `EncapsulationKeyImport_RejectsOutOfRangeCoefficient` | ✅ |
-| §7.3 dk type check + hash check | `MLKemCore.HasValidHash`; on import and on every stateless `Decapsulate` | `Decapsulate_RejectsDecapsulationKeyWithBadHash`, `ImportDecapsulationKey_RejectsBadHash` | ✅ (`ImportDecapsulationKey` and `IsValidDecapsulationKey` are deliberately stricter and agree: the embedded ek must also pass §7.2; `IsValidDecapsulationKey_AgreesWithImport_OnABadEmbeddedEncapsulationKey`) |
+| §7.2 ek type check + modulus check | `MLKemCore.TryDecodeEncapsulationKey`; on import and on every one-shot `MLKemOneShot.Encapsulate` | `Encapsulate_RejectsKeyWithCoefficientOutOfRange`, `Encapsulate_RejectsWrongLengthKey`, `EncapsulationKeyImport_RejectsOutOfRangeCoefficient` | ✅ |
+| §7.3 dk type check + hash check | `MLKemCore.HasValidHash`; on import and on every one-shot `MLKemOneShot.Decapsulate` | `Decapsulate_RejectsDecapsulationKeyWithBadHash`, `ImportDecapsulationKey_RejectsBadHash` | ✅ (`ImportDecapsulationKey` and `IsValidDecapsulationKey` are deliberately stricter and agree: the embedded ek must also pass §7.2; `IsValidDecapsulationKey_AgreesWithImport_OnABadEmbeddedEncapsulationKey`) |
 | §7.3 ciphertext type check on **every** execution | Length check in both Decapsulate paths | `Ciphertext_WrongLength_IsRejected_EveryCall`, `Decapsulate_RejectsWrongLengthCiphertext` | ✅ |
 | §6.3 — the implicit-reject flag is destroyed and never output | Local `bool` → mask, `ConstantTimeSelect` | `ConstantTimeSelect_PicksTheRightSource`; x64 assembly inspected (no branch on the flag) | ⚠️ The assembly check was manual and covered x64 .NET 11 only |
 
@@ -69,7 +84,16 @@ Status legend: ✅ implemented and tested · ⚠️ implemented, verification pa
 
 | Gap | Impact | Next action |
 |---|---|---|
-| NIST ACVP / CAVP official vectors not run | Correctness rests on an independent implementation, literal spec transcriptions and the Appendix A tables, not on NIST's own vectors | Import the ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` JSON files and run them |
-| Interop with `System.Security.Cryptography.MLKem` | ✅ **Verified in CI against both OS implementations**: Windows CNG (`windows-latest`) and OpenSSL ≥ 3.5 (`ubuntu-latest` = Ubuntu 26.04). The seed-import, platform→library and library→platform tests passed for all three parameter sets on .NET 10 and 11, with both AVX2 and scalar paths. | Closed |
-| Constant-time behaviour not checked automatically | Regression risk with future JIT versions | Add a dudect-style timing test and a `DOTNET_JitDisasm` check in CI |
-| Not a CMVP-validated module | Not acceptable where FIPS 140-3 validation is mandatory | Use the OS provider (`System.Security.Cryptography.MLKem`) there |
+| NIST ACVP official vectors not run | Correctness rests on an independent implementation, literal transcriptions of the specification and the Appendix A tables, not on NIST's own vectors | Import the ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` vector files and run them |
+| Constant-time behaviour checked only once, manually | The x64 .NET 11 JIT output was inspected; .NET 10, ARM64, tiered (unoptimized) code and future JIT versions were not. Regressions would go unnoticed. | Add a statistical timing-leak test (dudect-style) and a `DOTNET_JitDisasm` check in CI |
+| Register spills | The JIT may copy secrets to registers or stack slots that the explicit wipes cannot reach | None possible in managed code; limit exposure with OS controls (no core dumps, encrypted swap) |
+| Physical side channels (power, electromagnetic) | No masking or other countermeasures | Out of scope for server workloads; use hardware-protected modules where this matters |
+| No independent human cryptographic review | All reviews so far were done with AI assistance (see [Reviews](reviews/README.md)) | Commission an expert review of `MLKemCore`, `KPke` and `MLKemDecapsulationKey` |
+| macOS not verified in CI | The manual macOS job has not completed a run | Run the job (Actions → ci → Run workflow → macos) before relying on macOS |
+| Platform interop not tested on ARM64 | The ARM64 runner has OpenSSL 3.0, so the interop tests skip there (they pass on Linux x64 and Windows) | Run on an ARM64 image with OpenSSL 3.5 or later |
+| Not a CMVP-validated module | Not acceptable where FIPS 140-3 validation is mandatory | Use `System.Security.Cryptography.MLKem` on a validated OS module in FIPS mode |
+
+Resolved: interop with `System.Security.Cryptography.MLKem` is verified in CI against both OS implementations
+(Windows CNG and OpenSSL 3.5 or later): seed import, platform-to-library and library-to-platform, for all three
+parameter sets, on .NET 10 and .NET 11, on both the AVX2 and the scalar path. The latest results are in
+[VERIFICATION.md](VERIFICATION.md).

@@ -1,12 +1,17 @@
-# Security & performance review — ML-KEM (FIPS 203) for .NET 11, v1 → v2
+# Security and performance review — v1 → v2 (2026-12-16)
 
-> **Historical document (superseded).** This is the v1 → v2 performance and hygiene review, kept for its
-> measurements and reasoning. Its test counts (243) and open items are out of date. Platform interop is now verified
-> in CI, and the `MLKemKeyPair` span caveat in residual risk 5 is fixed. For the current state, see
-> [CODE-REVIEW.md](CODE-REVIEW.md), [FIPS203-CONFORMANCE.md](FIPS203-CONFORMANCE.md) and
-> [VERIFICATION.md](VERIFICATION.md).
+> **Point-in-time record.** This review, performed by the AI assistant that wrote the code, covers the v1 → v2
+> rewrite and is kept for its measurements and reasoning.
+> Its test counts and open items describe that date. Since then, platform interop has been verified in CI, residual
+> risk 5 was corrected in the [code review v3](2026-12-16-code-review.md), and the `MLKemKeyPair` span caveat was
+> removed after the [independent review of PR #1](2026-12-17-pr-1-independent-review.md). Current state:
+> [FIPS203-CONFORMANCE.md](../FIPS203-CONFORMANCE.md) and [VERIFICATION.md](../VERIFICATION.md).
+>
+> *Edited after the fact:* type names use their current form (`MLKemOneShot` was called `MLKemReference` at the
+> time), and residual risk 5 carries the correction made in the v3 review. "v1", "v2" and "v3" are successive
+> internal revisions of the code before its first release, not package versions.
 
-**Verdict.** v1 was functionally correct but had real §3.3 hygiene gaps (secrets in GC-movable memory, no finalizer) and was 4–10× slower than necessary. v2 fixes every finding below, stays byte-identical to the independent implementation, and is now **4–10× faster with zero allocations per operation**. The remaining risks are inherent to managed code and are listed explicitly.
+**Verdict.** v1 was functionally correct but had real §3.3 hygiene gaps (secrets in GC-movable memory, no finalizer) and was 4–12× slower than necessary. v2 fixes every finding below, stays byte-identical to the independent implementation, and is now **4–12× faster (3.9–12.3× in the table below) with zero allocations per operation**. The remaining risks are inherent to managed code and are listed explicitly.
 
 **Method.**
 
@@ -49,7 +54,7 @@
 | P1 | **High** | Keccak permutation used a heap `ulong[]` state, `% 5` indexing, bounds checks and per-call allocation. Hashing was ~70% of the run time. | Fully **unrolled permutation with lanes in locals**, generated from the FIPS 202 tables (`tools/keccak_gen.py`); `ref struct` sponge with no allocation. | SHA3-256 over 1184 B: **26.3 → 5.0 µs** |
 | P2 | **High** | Matrix Â was regenerated on every encaps/decaps (k² SHAKE128 expansions). | **Cached Â** in `MLKemEncapsulationKey` / `MLKemDecapsulationKey`, which §3.3 explicitly allows. | ~20 µs saved per op at ML-KEM-768 |
 | P3 | Medium | The dk hash check (SHA3-256 over ek) ran on every decapsulation. | Runs once at import (§7.3 allows: "need not be performed … with every execution"). | ~5 µs per decaps |
-| P4 | Medium | Each operation allocated 20–60 KB. | Zero allocations. | See §2 |
+| P4 | Medium | Each operation allocated 20–61 KB. | Zero allocations. | See §2 |
 | P5 | Medium | Every multiply did a 64-bit Barrett reduction, and every add/sub reduced. | 16-bit **Montgomery** arithmetic with **lazy reduction**: one reduction per k-term dot product, using the same coefficient bounds as the Kyber reference. | `MultiplyAccumulate` 1.26 → 0.59 µs |
 | P6 | Medium | Scalar NTT. | **AVX2/SSE2** for layers with len ≥ 8, plus vector Barrett reduction. **Bit-identical** to the scalar path (tested on 203 random and extreme inputs; Barrett on all 65,536 values). Scalar fallback for ARM64 and older CPUs. | NTT 2.80 → **0.59 µs**; inverse 2.85 → **0.85 µs** |
 | P7 | Low | CBD sampling read bits one at a time. | Word-parallel bit counting (the standard Kyber trick). | PRF + CBD → 0.96 µs |
@@ -114,7 +119,7 @@ In practice: ~25,000 ML-KEM-768 decapsulations per second per core with a cached
 - **Unchanged signatures:** the static `MLKemOneShot` API (now allocation-free) and `MLKemKeyPair` (now pinned + finalizer).
 - **New exceptions:** `ArgumentException` for overlapping buffers.
 
-## 6. Recommended next steps (ordered by value, not by fun)
+## 6. Recommended next steps (ordered by value)
 
 1. **NIST ACVP JSON vectors.** Speed is no longer the bottleneck; audit evidence is.
 2. Run `PlatformInteropTests` on OpenSSL ≥ 3.5 or Windows with PQC.

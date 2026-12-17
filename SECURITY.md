@@ -6,6 +6,9 @@ Please report suspected vulnerabilities privately through GitHub's
 [private vulnerability reporting](https://github.com/terminal-4-alpha/PostQuantum.MLKem/security/advisories/new)
 (Security tab → *Report a vulnerability*). Do not open a public issue.
 
+If that option is not available, open an issue titled "Security contact request" **without any details**, and the
+maintainer will set up a private channel.
+
 Please include:
 
 - the affected version and target framework (`net10.0`, `net11.0`, Native AOT)
@@ -29,11 +32,11 @@ In scope:
 - deviations from FIPS 203
 - secret-dependent timing (branches, divisions, memory access) in the managed code paths
 - secret material that outlives `Dispose`
-- input-validation gaps (§7.2/§7.3)
+- gaps in the FIPS 203 input checks (§7.2 and §7.3)
 - the packaging and release pipeline
 
-Known limitations are documented and are not vulnerabilities by themselves. They are listed in
-[docs/FIPS203-CONFORMANCE.md](docs/FIPS203-CONFORMANCE.md) under *Known gaps*:
+Known limitations are documented and are not vulnerabilities by themselves. They are listed under
+[Known gaps](docs/FIPS203-CONFORMANCE.md#known-gaps), in particular:
 
 - This is not a CMVP-validated module.
 - Managed code has no formal constant-time guarantee from the JIT.

@@ -8,10 +8,10 @@ using PostQuantum.MLKem.Samples.Encryption;
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Post-quantum encryption and decryption with PostQuantum.MLKem.
 //
-//   dotnet run -- demo                                   walk through every scenario (default)
-//   dotnet run -- keygen <dir> [ML-KEM-512|768|1024]     create recipient.pub and recipient.key in <dir>
-//   dotnet run -- encrypt <recipient.pub> <in> <out>     encrypt a file for the key's owner
-//   dotnet run -- decrypt <recipient.key> <in> <out>     decrypt it (output kept only if it authenticates)
+//   dotnet run -f net11.0 -- demo                               walk through every scenario (default)
+//   dotnet run -f net11.0 -- keygen <dir> [ML-KEM-512|768|1024] create recipient.pub and recipient.key in <dir>
+//   dotnet run -f net11.0 -- encrypt <recipient.pub> <in> <out> encrypt a file for the key's owner
+//   dotnet run -f net11.0 -- decrypt <recipient.key> <in> <out> decrypt it (output kept only if it authenticates)
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 try
