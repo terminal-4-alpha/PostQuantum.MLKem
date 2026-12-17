@@ -19,6 +19,7 @@ partial or platform-dependent · ❌ not done.
 | KAT | Known-answer test: a byte-exact comparison with [kyber-py](https://github.com/GiacomoPope/kyber-py) 1.2.0, an independent implementation (30 vectors in `TestVectors/`, each with implicit-rejection cases in u and in v) |
 | ACVP | NIST's Automated Cryptographic Validation Protocol, which publishes the official test vectors; all 240 ML-KEM cases run in `AcvpVectorTests` (provenance in `TestVectors/acvp/README.md`) |
 | Differential | `BouncyCastleDifferentialTests`: for 1,000 fixed and 100 random seeds per parameter set, BouncyCastle 2.7.0 (test-only dependency) must derive identical keys, decapsulate our ciphertexts and we theirs, and return the same implicit-rejection key for a tampered ciphertext |
+| Fuzzing | `ParserFuzzTests`: 45,000 deterministic random and mutated inputs at exact, off-by-one and random lengths to every parser (ek and dk import and validation, one-shot decapsulation, ciphertexts, seeds); only `CryptographicException` (or `ArgumentException` for a wrong seed length) may be thrown, and validation must agree with import |
 | CMVP | NIST's Cryptographic Module Validation Program (FIPS 140-3 validation) |
 | KyberSlash | A class of timing leaks from secret-dependent division in Kyber implementations, avoided here by `Field.DivQ` |
 
