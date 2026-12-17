@@ -75,6 +75,7 @@ is also the README shown on NuGet.
 | [Encryption sample](samples/PostQuantum.MLKem.Samples.Encryption/README.md) | Encrypting messages and files, envelope format, security notes |
 | [FIPS 203 conformance](docs/FIPS203-CONFORMANCE.md) | Every algorithm and requirement mapped to code and tests; known gaps |
 | [Verification report](docs/VERIFICATION.md) | Latest local and CI results |
+| [Logging policy](docs/LOGGING.md) | No `Console` anywhere; the library never logs; applications use `ILogger` |
 | [Releasing](docs/RELEASING.md) | One-time setup and the release procedure |
 | [Reviews](docs/reviews/README.md) | Dated review records |
 | [Security policy](SECURITY.md) | Reporting a vulnerability |
@@ -150,6 +151,9 @@ Directory.Packages.props                       third-party package versions (cen
   was inspected manually once; .NET 10, ARM64 and tiered (unoptimized) code were not, and there is no automated
   timing test yet (see [Known gaps](docs/FIPS203-CONFORMANCE.md#known-gaps)). No floating point is used anywhere,
   which a test enforces on the compiled IL.
+- **No output from the library.** It never logs or emits telemetry, so secrets and secret-dependent timing
+  cannot leak through output; it reports failures through exceptions. Nothing in the repository writes to
+  `Console`: applications use `ILogger`, and the build enforces both rules ([logging policy](docs/LOGGING.md)).
 - **Managed Keccak** instead of `System.Security.Cryptography.Shake128`, because incremental squeezing is not
   available on every platform provider.
 

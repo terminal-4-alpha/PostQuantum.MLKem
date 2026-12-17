@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using PostQuantum.MLKem;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -8,20 +10,29 @@ using PostQuantum.MLKem;
 // context, AES-256-GCM encrypts the payload. ML-KEM itself never "encrypts data".
 // ─────────────────────────────────────────────────────────────────────────────
 
+// All output goes through ILogger (System.Console is banned in this repository). Log sizes and outcomes; never keys, shared secrets or plaintext.
+// Disposing the factory flushes the console logger's background queue before the process exits.
+using ILoggerFactory loggerFactory = LoggerFactory.Create(builder => builder.AddSimpleConsole(options =>
+{
+    options.SingleLine = true;
+    options.ColorBehavior = LoggerColorBehavior.Disabled;
+}));
+ILogger logger = loggerFactory.CreateLogger("Sample");
+
 byte[] message = Encoding.UTF8.GetBytes("Hello from a post-quantum channel.");
 byte[] context = Encoding.UTF8.GetBytes("sample/v1|ML-KEM-768|AES-256-GCM");
 
-Console.WriteLine($"System.Security.Cryptography.MLKem supported: {MLKem.IsSupported}");
+logger.LogInformation("System.Security.Cryptography.MLKem supported: {Supported}", MLKem.IsSupported);
 
 if (MLKem.IsSupported)
 {
-    RunWithPlatformProvider(message, context);
+    RunWithPlatformProvider(logger, message, context);
 }
 
-RunWithLibrary(message, context);
+RunWithLibrary(logger, message, context);
 
 // Production path: OS-provided ML-KEM (OpenSSL ≥ 3.5 on Linux, CNG with PQC on Windows).
-static void RunWithPlatformProvider(byte[] message, byte[] context)
+static void RunWithPlatformProvider(ILogger logger, byte[] message, byte[] context)
 {
     using MLKem recipient = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
     byte[] publishedKey = recipient.ExportEncapsulationKey();
@@ -33,14 +44,14 @@ static void RunWithPlatformProvider(byte[] message, byte[] context)
     byte[] recipientSecret = recipient.Decapsulate(kemCiphertext);
     byte[] opened = Open(recipientSecret, context, sealedPayload);
 
-    Console.WriteLine($"[platform ] {Encoding.UTF8.GetString(opened)}");
+    logger.LogInformation("[platform] Decrypted {Length} bytes; matches the original: {Matches}", opened.Length, opened.AsSpan().SequenceEqual(message));
     CryptographicOperations.ZeroMemory(senderSecret);
     CryptographicOperations.ZeroMemory(recipientSecret);
 }
 
 // Library path: the managed FIPS 203 implementation in this repository.
 // Key objects validate and expand once (matrix Â, t̂, H(ek)), then every operation is allocation-free.
-static void RunWithLibrary(byte[] message, byte[] context)
+static void RunWithLibrary(ILogger logger, byte[] message, byte[] context)
 {
     MLKemParameters p = MLKemParameters.MLKem768;
     using MLKemDecapsulationKey recipient = MLKemDecapsulationKey.Generate(p);
@@ -53,8 +64,9 @@ static void RunWithLibrary(byte[] message, byte[] context)
     byte[] recipientSecret = recipient.Decapsulate(kemCiphertext);
     byte[] opened = Open(recipientSecret, context, sealedPayload);
 
-    Console.WriteLine($"[library]   {Encoding.UTF8.GetString(opened)}");
-    Console.WriteLine($"            ek={p.EncapsulationKeySize} B, dk={p.DecapsulationKeySize} B, ct={p.CiphertextSize} B");
+    logger.LogInformation("[library] Decrypted {Length} bytes; matches the original: {Matches}", opened.Length, opened.AsSpan().SequenceEqual(message));
+    logger.LogInformation("[library] {Parameters}: ek={EncapsulationKeySize} B, dk={DecapsulationKeySize} B, ct={CiphertextSize} B",
+        p.Name, p.EncapsulationKeySize, p.DecapsulationKeySize, p.CiphertextSize);
     CryptographicOperations.ZeroMemory(senderSecret);
     CryptographicOperations.ZeroMemory(recipientSecret);
 }
