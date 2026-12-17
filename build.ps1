@@ -5,17 +5,23 @@
 
 .DESCRIPTION
   restore -> build (warnings = errors) -> tests on net10.0 + net11.0 -> scalar-path tests (x64)
-  -> pack (.nupkg + .snupkg, package validation) -> consumer smoke test against the .nupkg
+  -> encryption sample scenarios -> pack (.nupkg + .snupkg, package validation) -> consumer smoke test against the .nupkg
   -> optional Native AOT smoke test.
   Output: artifacts/packages/PostQuantum.MLKem.<version>.nupkg
+
+.NOTES
+  Packages built here are for local use and testing. Publish only packages built by CI from a commit on main
+  (see docs/PACKAGE.md): they carry verified metadata and a Source Link commit that exists on GitHub.
 
 .EXAMPLE
   ./build.ps1
   ./build.ps1 -VersionSuffix preview.1 -Aot
+  ./build.ps1 -Version 1.2.3
 #>
 [CmdletBinding()]
 param(
     [string] $Configuration = 'Release',
+    [string] $Version = '',
     [string] $VersionSuffix = '',
     [switch] $SkipTests,
     [switch] $Aot
@@ -27,8 +33,10 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 
-$versionArgs = @()
-if ($VersionSuffix) { $versionArgs = @("-p:VersionSuffix=$VersionSuffix") }
+if ($Version -and $VersionSuffix) { throw 'Use either -Version or -VersionSuffix, not both.' }
+$versionArgs = @('-p:ContinuousIntegrationBuild=true')
+if ($Version) { $versionArgs += "-p:Version=$Version" }
+if ($VersionSuffix) { $versionArgs += "-p:VersionSuffix=$VersionSuffix" }
 
 function Step([string] $message) { Write-Host "`n==> $message" -ForegroundColor Cyan }
 
@@ -59,6 +67,11 @@ if (-not $SkipTests) {
         try { Invoke-Dotnet test -c $Configuration --no-build }
         finally { Remove-Item Env:DOTNET_EnableAVX2 }
     }
+
+    Step 'Encryption sample: every scenario (net10.0 + net11.0)'
+    foreach ($tfm in 'net10.0', 'net11.0') {
+        Invoke-Dotnet run --project samples/PostQuantum.MLKem.Samples.Encryption -c $Configuration -f $tfm --no-build -- demo
+    }
 }
 
 Step 'Pack'
@@ -67,6 +80,18 @@ Invoke-Dotnet pack src/PostQuantum.MLKem -c $Configuration --no-build @versionAr
 $package = Get-ChildItem artifacts/packages -Filter 'PostQuantum.MLKem.*.nupkg' | Select-Object -First 1
 $version = $package.BaseName.Substring('PostQuantum.MLKem.'.Length)
 Write-Host "Package: $($package.FullName) (version $version)"
+if ($Version -and $version -ne $Version) { throw "Packed version $version differs from the requested $Version." }
+Get-ChildItem artifacts/packages | Get-FileHash -Algorithm SHA256 | Format-Table Hash, Path -AutoSize
+
+# Provenance warning for local builds (see build.sh).
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    $dirty = (& git status --porcelain 2>$null)
+    & git merge-base --is-ancestor HEAD origin/main 2>$null
+    if ($dirty -or $LASTEXITCODE -ne 0) {
+        Write-Host 'Note: local package from uncommitted changes or a commit not on origin/main. Use it for local testing only; publish CI-built packages.' -ForegroundColor Yellow
+    }
+    $global:LASTEXITCODE = 0
+}
 
 if (-not $SkipTests) {
     Step 'Consumer smoke test: install the .nupkg into a fresh app (net10.0 + net11.0)'

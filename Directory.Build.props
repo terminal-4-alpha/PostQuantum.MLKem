@@ -6,8 +6,13 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <!-- Reproducible paths in PDBs when building on a CI server. -->
-    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true' or '$(TF_BUILD)' == 'true'">true</ContinuousIntegrationBuild>
+    <!--
+      Reproducible, machine-independent paths (/_/…) in PDBs and the DLL's debug record: on CI servers, and for every
+      Release build, so a locally packed package can never embed a local directory (and the user name in it).
+    -->
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true' or '$(TF_BUILD)' == 'true' or '$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
+    <!-- .editorconfig rules marked :warning are enforced at build time (and are errors via TreatWarningsAsErrors). -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <ArtifactsRoot>$(MSBuildThisFileDirectory)artifacts</ArtifactsRoot>
   </PropertyGroup>
 
