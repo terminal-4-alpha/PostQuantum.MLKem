@@ -87,7 +87,7 @@ Prerequisites: the .NET SDK 11.0.100 or later, plus the .NET 10 runtime (the tes
 ```bash
 ./build.sh                              # Linux, macOS
 ./build.ps1                             # Windows, or any OS with PowerShell 7+
-./build.sh --aot                        # also run the smoke test as a Native AOT binary
+./build.sh --aot                        # also run the smoke test as Native AOT (on x64: without and with AVX2)
 ./build.sh --version-suffix preview.1   # → 1.0.0-preview.1
 ./build.sh --version 1.2.3              # explicit version, as CI does for a v1.2.3 tag
 ```

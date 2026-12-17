@@ -103,13 +103,29 @@ if (-not $SkipTests) {
     }
 
     if ($Aot) {
+        # A lingering MSBuild process would keep ILCompiler.Build.Tasks.dll open in .packages and break the next run.
+        $env:MSBUILDDISABLENODEREUSE = '1'
+        $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
         $rid = ((& dotnet --info) | Select-String '^\s*RID:\s*(\S+)').Matches[0].Groups[1].Value
         Step "Native AOT smoke test ($rid)"
         Invoke-Dotnet publish tests/PackageSmokeTest -c $Configuration -f net11.0 -r $rid `
-            -p:PublishAot=true "-p:MLKemPackageVersion=$version" -o artifacts/aot
+            "-p:PublishAot=true" "-p:MLKemPackageVersion=$version" -o artifacts/aot
         $exe = if ($IsWindows) { 'artifacts/aot/PackageSmokeTest.exe' } else { './artifacts/aot/PackageSmokeTest' }
         & $exe
         if ($LASTEXITCODE -ne 0) { throw "Native AOT smoke test failed with exit code $LASTEXITCODE" }
+
+        # The default AOT baseline excludes AVX2, so the run above covers the scalar path only.
+        if ($rid -like '*-x64') {
+            Step "Native AOT smoke test with AVX2 ($rid, x86-64-v3)"
+            Invoke-Dotnet publish tests/PackageSmokeTest -c $Configuration -f net11.0 -r $rid `
+                "-p:PublishAot=true" "-p:IlcInstructionSet=x86-64-v3" "-p:MLKemPackageVersion=$version" -o artifacts/aot-avx2
+            $exe = if ($IsWindows) { 'artifacts/aot-avx2/PackageSmokeTest.exe' } else { './artifacts/aot-avx2/PackageSmokeTest' }
+            & $exe | Tee-Object -Variable smokeOutput
+            if ($LASTEXITCODE -ne 0) { throw "AVX2 Native AOT smoke test failed with exit code $LASTEXITCODE" }
+            if (($smokeOutput -join "`n") -notmatch 'AVX2=True, AOT=True') {
+                throw 'The AVX2 Native AOT binary does not report AVX2=True, AOT=True.'
+            }
+        }
     }
 }
 

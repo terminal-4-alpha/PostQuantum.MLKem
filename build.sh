@@ -106,6 +106,17 @@ if [[ "$SKIP_TESTS" == false ]]; then
     dotnet publish tests/PackageSmokeTest -c "$CONFIGURATION" -f net11.0 -r "$RID" \
       -p:PublishAot=true -p:MLKemPackageVersion="$VERSION" -o artifacts/aot
     ./artifacts/aot/PackageSmokeTest
+
+    # The default AOT baseline excludes AVX2, so the run above covers the scalar path only.
+    if [[ "$RID" == *-x64 ]]; then
+      step "Native AOT smoke test with AVX2 ($RID, x86-64-v3)"
+      dotnet publish tests/PackageSmokeTest -c "$CONFIGURATION" -f net11.0 -r "$RID" \
+        -p:PublishAot=true -p:IlcInstructionSet=x86-64-v3 -p:MLKemPackageVersion="$VERSION" -o artifacts/aot-avx2
+      ./artifacts/aot-avx2/PackageSmokeTest | tee artifacts/aot-avx2/smoke.log
+      if ! grep -q 'AVX2=True, AOT=True' artifacts/aot-avx2/smoke.log; then
+        echo "The AVX2 Native AOT binary does not report AVX2=True, AOT=True." >&2; exit 1
+      fi
+    fi
   fi
 fi
 
